@@ -1,0 +1,49 @@
+const { createClient } = require('@supabase/supabase-js');
+const config = require('../config');
+const serviceClient = require('../db/supabase'); // service_role client (bypasses RLS)
+
+const anonClient = createClient(config.supabaseUrl, config.supabaseAnonKey);
+
+async function authenticate(req, res, next) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+
+  const token = authHeader.split(' ')[1];
+  const { data, error } = await anonClient.auth.getUser(token);
+  if (error || !data.user) {
+    return res.status(401).json({ error: 'Invalid or expired token' });
+  }
+
+  // Enrich with profile data (role, name, etc.) using service_role client (bypasses RLS)
+  const { data: profile } = await serviceClient
+    .from('profiles')
+    .select('*')
+    .eq('id', data.user.id)
+    .single();
+
+  req.user = {
+    id: data.user.id,
+    email: data.user.email,
+    ...(profile || {}),
+  };
+  next();
+}
+
+function optionalAuth(req, res, next) {
+  const authHeader = req.headers.authorization;
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    const token = authHeader.split(' ')[1];
+    anonClient.auth.getUser(token).then(({ data }) => {
+      if (data.user) {
+        req.user = { id: data.user.id, email: data.user.email };
+      }
+      next();
+    }).catch(() => next());
+  } else {
+    next();
+  }
+}
+
+module.exports = { authenticate, optionalAuth };

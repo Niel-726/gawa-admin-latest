@@ -1,0 +1,144 @@
+const supabase = require('../db/supabase');
+
+async function listPacks(req, res) {
+  const { isActive } = req.query;
+  let query = supabase.from('galaw_points_packs').select('*');
+  if (isActive !== undefined) query = query.eq('is_active', isActive === 'true');
+  query = query.order('price', { ascending: true });
+
+  const { data, error } = await query;
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({ data: data.map(p => ({ ...p, isActive: p.is_active, createdAt: p.created_at, updatedAt: p.updated_at })) });
+}
+
+async function createPack(req, res) {
+  const { name, points, price, description } = req.body;
+  if (!name || !points || !price) return res.status(400).json({ error: 'Name, points, and price are required' });
+
+  const { data, error } = await supabase
+    .from('galaw_points_packs')
+    .insert({
+      name,
+      points: +points,
+      price: +price,
+      description: description || null,
+      is_active: true,
+    })
+    .select()
+    .single();
+
+  if (error) return res.status(500).json({ error: error.message });
+  res.status(201).json({ data: { ...data, isActive: data.is_active, createdAt: data.created_at }, message: 'Pack created' });
+}
+
+async function updatePack(req, res) {
+  const allowed = ['name', 'points', 'price', 'description', 'isActive'];
+  const updates = {};
+  for (const key of allowed) {
+    if (req.body[key] !== undefined) {
+      const dbKey = key === 'isActive' ? 'is_active' : key;
+      updates[dbKey] = req.body[key];
+    }
+  }
+  updates.updated_at = new Date().toISOString();
+
+  const { data, error } = await supabase
+    .from('galaw_points_packs')
+    .update(updates)
+    .eq('id', req.params.id)
+    .select()
+    .single();
+
+  if (error || !data) return res.status(404).json({ error: 'Pack not found' });
+  res.json({ data: { ...data, isActive: data.is_active, createdAt: data.created_at }, message: 'Pack updated' });
+}
+
+async function deletePack(req, res) {
+  const { error } = await supabase.from('galaw_points_packs').delete().eq('id', req.params.id);
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({ message: 'Pack deleted' });
+}
+
+async function issuePoints(req, res) {
+  const { userId, points: pts, reason } = req.body;
+  if (!userId || !pts) return res.status(400).json({ error: 'userId and points are required' });
+
+  const { data: txn, error: txnErr } = await supabase
+    .from('galaw_points_transactions')
+    .insert({
+      user_id: userId,
+      type: 'issued',
+      points: +pts,
+      description: reason || 'Manual issue',
+    })
+    .select()
+    .single();
+
+  if (txnErr) return res.status(500).json({ error: txnErr.message });
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('galaw_points')
+    .eq('id', userId)
+    .single();
+
+  if (profile) {
+    const current = profile.galaw_points || 0;
+    await supabase
+      .from('profiles')
+      .update({ galaw_points: current + +pts })
+      .eq('id', userId);
+  }
+
+  res.json({ data: txn, message: `${pts} points issued to user ${userId}` });
+}
+
+async function deductPoints(req, res) {
+  const { userId, points: pts, reason } = req.body;
+  if (!userId || !pts) return res.status(400).json({ error: 'userId and points are required' });
+
+  const absPts = Math.abs(+pts);
+
+  const { data: txn, error: txnErr } = await supabase
+    .from('galaw_points_transactions')
+    .insert({
+      user_id: userId,
+      type: 'deducted',
+      points: -absPts,
+      description: reason || 'Manual deduction',
+    })
+    .select()
+    .single();
+
+  if (txnErr) return res.status(500).json({ error: txnErr.message });
+
+  const { data: profile } = await supabase
+    .from('profiles')
+    .select('galaw_points')
+    .eq('id', userId)
+    .single();
+
+  if (profile) {
+    const current = profile.galaw_points || 0;
+    await supabase
+      .from('profiles')
+      .update({ galaw_points: Math.max(0, current - absPts) })
+      .eq('id', userId);
+  }
+
+  res.json({ data: txn, message: `${absPts} points deducted from user ${userId}` });
+}
+
+async function listPointsTransactions(req, res) {
+  const { userId, type } = req.query;
+  let query = supabase.from('galaw_points_transactions').select('*');
+  if (userId) query = query.eq('user_id', userId);
+  if (type) query = query.eq('type', type);
+  query = query.order('created_at', { ascending: false });
+
+  const { data, error } = await query;
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({ data });
+}
+
+module.exports = { listPacks, createPack, updatePack, deletePack, issuePoints, deductPoints, listPointsTransactions };

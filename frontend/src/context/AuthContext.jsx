@@ -1,0 +1,84 @@
+import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
+import { login as apiLogin } from '../api/auth';
+import { getById as getUserById } from '../api/users';
+import { setToken } from '../api/client';
+
+const AuthContext = createContext(null);
+const STORAGE_KEY = 'gawa_admin_user';
+const TOKEN_KEY = 'gawa_admin_token';
+
+function getStored(key) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+function setStored(key, value) {
+  try { if (value) localStorage.setItem(key, value); else localStorage.removeItem(key); } catch {}
+}
+
+export function AuthProvider({ children }) {
+  const [user, setUser] = useState(() => {
+    const raw = getStored(STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  });
+  const [isAuthenticated, setIsAuthenticated] = useState(() => !!getStored(TOKEN_KEY));
+
+  // Restore token on mount
+  useEffect(() => {
+    const storedToken = getStored(TOKEN_KEY);
+    if (storedToken) {
+      setToken(storedToken);
+    }
+  }, []);
+
+  // Persist user changes
+  useEffect(() => {
+    setStored(STORAGE_KEY, user ? JSON.stringify(user) : null);
+  }, [user]);
+
+  const login = useCallback(async (email, password) => {
+    try {
+      const response = await apiLogin(email, password);
+      const { token, user: userData } = response.data;
+      setToken(token);
+      setStored(TOKEN_KEY, token);
+      setUser(userData);
+      setIsAuthenticated(true);
+      return true;
+    } catch {
+      return false;
+    }
+  }, []);
+
+  const refetchUser = useCallback(async () => {
+    const id = user?.id;
+    if (!id) return;
+    try {
+      const response = await getUserById(id);
+      const userData = response?.data ?? response;
+      if (userData) {
+        setUser(userData);
+      }
+    } catch {
+      // silently fail
+    }
+  }, [user?.id]);
+
+  const logout = useCallback(() => {
+    setToken(null);
+    setStored(TOKEN_KEY, null);
+    setUser(null);
+    setIsAuthenticated(false);
+  }, []);
+
+  return (
+    <AuthContext.Provider value={{ user, isAuthenticated, login, logout, refetchUser }}>
+      {children}
+    </AuthContext.Provider>
+  );
+}
+
+export function useAuth() {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
+  return ctx;
+}

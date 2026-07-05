@@ -1,0 +1,38 @@
+const express = require('express');
+const router = express.Router();
+
+router.use('/auth', require('./auth'));
+router.use('/users', require('./users'));
+router.use('/verifications', require('./verifications'));
+router.use('/jobs', require('./jobs'));
+router.use('/listings', require('./listings'));
+router.use('/rentals', require('./rentals'));
+router.use('/transactions', require('./transactions'));
+router.use('/disputes', require('./disputes'));
+router.use('/reports', require('./reports'));
+router.use('/moderation', require('./moderation'));
+router.use('/messages', require('./messages'));
+router.use('/appeals', require('./appeals'));
+router.use('/incidents', require('./incidents'));
+router.use('/reviews', require('./reviews'));
+router.use('/user-incidents', require('./userIncidents'));
+router.use('/galaw-points', require('./galawPoints'));
+router.use('/fee-config', require('./feeConfig'));
+router.use('/categories', require('./categories'));
+router.use('/questions', require('./questions'));
+router.use('/assessments', require('./assessments'));
+router.use('/notifications', require('./notifications'));
+router.use('/dashboard', require('./dashboard'));
+router.use('/trust-ledger', require('./trustLedger'));
+router.use('/notes', require('./notes'));
+router.use('/settings', require('./settings'));
+router.use('/entity-notes', require('./entityNotes'));
+
+// Task routes are mounted under jobs (must be BEFORE the generic /jobs/:id route)
+router.use('/jobs/:jobId/tasks', require('./tasks'));
+
+router.get('/health', (req, res) => {
+  res.json({ status: 'ok', service: 'GAWA Admin API', version: '1.0.0', timestamp: new Date().toISOString() });
+});
+
+module.exports = router;

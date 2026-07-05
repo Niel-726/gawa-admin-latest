@@ -1,0 +1,133 @@
+const supabase = require('../db/supabase');
+const { toCamelCase } = require('../utilities/helpers');
+
+async function enrichJobs(jobs) {
+  if (!jobs || jobs.length === 0) return [];
+  const userIds = new Set();
+  const categoryIds = new Set();
+  jobs.forEach(j => {
+    if (j.client_id) userIds.add(j.client_id);
+    if (j.category_id) categoryIds.add(j.category_id);
+  });
+
+  const [userRes, catRes] = await Promise.all([
+    userIds.size > 0 ? supabase.from('profiles').select('id, name').in('id', [...userIds]) : { data: [] },
+    categoryIds.size > 0 ? supabase.from('categories').select('id, name').in('id', [...categoryIds]) : { data: [] },
+  ]);
+
+  const userMap = {};
+  (userRes.data || []).forEach(u => { userMap[u.id] = u.name; });
+  const catMap = {};
+  (catRes.data || []).forEach(c => { catMap[c.id] = c.name; });
+
+  return jobs.map(j => ({
+    ...toCamelCase(j),
+    clientName: userMap[j.client_id] || j.client_id,
+    category: catMap[j.category_id] || j.category_id,
+  }));
+}
+
+async function listJobs(req, res) {
+  const { page = 1, limit = 20, status, clientId, search } = req.query;
+  const offset = (Math.max(1, +page) - 1) * +limit;
+
+  let query = supabase.from('jobs').select('*', { count: 'exact' });
+  if (status) query = query.eq('status', status);
+  if (clientId || req.query.userId) query = query.eq('client_id', clientId || req.query.userId);
+  if (search) query = query.or(`title.ilike.%${search}%,description.ilike.%${search}%`);
+
+  const { data, error, count } = await query
+    .order('created_at', { ascending: false })
+    .range(offset, offset + +limit - 1);
+
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({
+    data: await enrichJobs(data || []),
+    pagination: { total: count, page: +page, limit: +limit, totalPages: Math.ceil(count / +limit) },
+  });
+}
+
+async function getJobById(req, res) {
+  const { data: job, error } = await supabase
+    .from('jobs')
+    .select('*')
+    .eq('id', req.params.id)
+    .single();
+
+  if (error || !job) return res.status(404).json({ error: 'Job not found' });
+
+  // Fetch proposals for this job
+  const { data: proposals } = await supabase
+    .from('proposals')
+    .select('*')
+    .eq('job_id', req.params.id)
+    .order('submitted_at', { ascending: false });
+
+  // Enrich proposals with talent names
+  let enrichedProposals = [];
+  if (proposals && proposals.length > 0) {
+    const talentIds = [...new Set(proposals.map(p => p.talent_id))];
+    const { data: talents } = await supabase
+      .from('profiles')
+      .select('id, name')
+      .in('id', talentIds);
+    const talentMap = {};
+    if (talents) talents.forEach(t => { talentMap[t.id] = t.name; });
+
+    enrichedProposals = proposals.map(p => ({
+      ...toCamelCase(p),
+      talentName: talentMap[p.talent_id] || p.talent_id,
+    }));
+  }
+
+  // Fetch tasks for this job
+  const { data: tasks } = await supabase
+    .from('job_tasks')
+    .select('*')
+    .eq('job_id', req.params.id)
+    .order('created_at', { ascending: true });
+
+  const enriched = await enrichJobs([job]);
+  res.json({
+    data: {
+      ...enriched[0],
+      proposals: enrichedProposals,
+      tasks: (tasks || []).map(t => ({
+        id: t.id,
+        jobId: t.job_id,
+        name: t.name,
+        status: t.status,
+        milestone: t.milestone,
+        createdAt: t.created_at,
+      })),
+    },
+  });
+}
+
+async function flagJob(req, res) {
+  const { data: job, error: fetchErr } = await supabase
+    .from('jobs')
+    .select('flags')
+    .eq('id', req.params.id)
+    .single();
+
+  if (fetchErr || !job) return res.status(404).json({ error: 'Job not found' });
+
+  const { data, error } = await supabase
+    .from('jobs')
+    .update({ flags: (job.flags || 0) + 1, status: 'flagged', updated_at: new Date().toISOString() })
+    .eq('id', req.params.id)
+    .select()
+    .single();
+
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({ data: toCamelCase(data), message: 'Job flagged' });
+}
+
+async function removeJob(req, res) {
+  const { error } = await supabase.from('jobs').delete().eq('id', req.params.id);
+  if (error) return res.status(500).json({ error: error.message });
+  res.json({ message: 'Job removed' });
+}
+
+module.exports = { listJobs, getJobById, flagJob, removeJob };
