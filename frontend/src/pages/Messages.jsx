@@ -60,7 +60,7 @@ export default function Messages() {
 
   const availableUsers = useMemo(() => {
     if (!showNewMessage) return [];
-    let list = allUsers.filter((u) => u.id !== currentUserId);
+    let list = allUsers.filter((u) => u.id !== currentUserId && !['admin', 'customer_support'].includes(u.role));
     if (newSearch) {
       const q = newSearch.toLowerCase();
       list = list.filter((u) =>

@@ -14,7 +14,7 @@ import DataTable from '../components/common/DataTable';
 import StatusBadge from '../components/common/StatusBadge';
 import ConfirmModal from '../components/common/ConfirmModal';
 import Tabs from '../components/common/Tabs';
-import { Plus, Pencil, Trash2, X, Save, ClipboardCheck, BookOpen, ChevronLeft } from 'lucide-react';
+import { Plus, Pencil, Trash2, X, Save, ClipboardCheck, BookOpen, ChevronLeft, Briefcase } from 'lucide-react';
 import styles from './Assessments.module.css';
 
 const DIFFICULTIES = ['beginner', 'intermediate', 'advanced'];
@@ -47,10 +47,16 @@ export default function Jobs() {
     points: 10, options: ['', '', '', ''], correctAnswer: '',
   });
 
-  // Data fetching
-  const { data: jobs, loading: jobsLoading } = useApiData(() => listJobs({ limit: 100 }), [], {
-    defaultValue: [], transform: (r) => r?.data ?? r ?? [],
-  });
+  // Data fetching — pass type filter so backend enriches contractor data when applicable
+  const { data: jobs, loading: jobsLoading } = useApiData(
+    () => {
+      const params = { limit: 100 };
+      if (fil.type) params.type = fil.type;
+      return listJobs(params);
+    },
+    [fil.type],
+    { defaultValue: [], transform: (r) => r?.data ?? r ?? [] }
+  );
   const { data: allCategories, refetch: refetchCats } = useApiData(() => categoriesApi.list(), [], {
     defaultValue: [], transform: (r) => r?.data ?? r ?? [],
   });
@@ -121,17 +127,84 @@ export default function Jobs() {
     return data;
   }, [search, fil, jobs]);
 
-  const columns = [
-    { key: 'title', label: 'Job', render: (row) => <span className="cell-link">{row.title}</span> },
-    { key: 'type', label: 'Type', render: (row) => <StatusBadge status={row.type} /> },
-    { key: 'clientName', label: 'Client' },
-    { key: 'category', label: 'Category' },
-    { key: 'budget', label: 'Budget', render: (row) => formatCurrency(row.budget) },
-    { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
-    { key: 'proposalCount', label: 'Proposals' },
-    { key: 'createdAt', label: 'Posted', render: (row) => formatDate(row.createdAt) },
-    { key: 'flags', label: 'Flags', render: (row) => row.flags > 0 ? <StatusBadge status="flagged" label={row.flags} /> : '-' },
-  ];
+  const columns = useMemo(() => {
+    if (fil.type === 'contractor-based') {
+      return [
+        {
+          key: 'title',
+          label: 'Project',
+          render: (row) => (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Briefcase size={15} style={{ color: 'var(--color-accent)', flexShrink: 0 }} />
+              <span className="cell-link">{row.title}</span>
+            </div>
+          ),
+        },
+        { key: 'displayId', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.displayId || row.id?.slice(0, 8)}</span> },
+        { key: 'contractorName', label: 'Contractor', render: (row) => row.contractorName || <span className="text-muted">Unassigned</span> },
+        { key: 'clientName', label: 'Client' },
+        { key: 'category', label: 'Category' },
+        {
+          key: 'milestones',
+          label: 'Progress',
+          render: (row) => (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 100 }}>
+              <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
+                {row.milestones?.completed || 0} of {row.milestones?.total || 0} milestones
+                {row.hasDisputedMilestones && (
+                  <span style={{ color: 'var(--color-error)', marginLeft: 4 }}>
+                    (disputed)
+                  </span>
+                )}
+              </div>
+              {row.milestones?.total > 0 && (
+                <div style={{ width: 80, height: 4, background: 'var(--color-surface)', borderRadius: 2, overflow: 'hidden' }}>
+                  <div
+                    style={{
+                      width: `${row.milestoneProgress || 0}%`,
+                      height: '100%',
+                      background: row.hasDisputedMilestones
+                        ? 'var(--color-error)'
+                        : row.milestoneProgress === 100
+                          ? 'var(--color-success)'
+                          : 'var(--color-accent)',
+                      borderRadius: 2,
+                      transition: 'width 0.3s',
+                    }}
+                  />
+                </div>
+              )}
+            </div>
+          ),
+        },
+        {
+          key: 'status',
+          label: 'Status',
+          render: (row) => (
+            <StatusBadge
+              status={row.hasDisputedMilestones ? 'flagged' : row.status}
+              label={row.hasDisputedMilestones ? 'Disputed' : capitalizeWords(row.status)}
+            />
+          ),
+        },
+        { key: 'budget', label: 'Value', render: (row) => formatCurrency(row.budget) },
+        { key: 'createdAt', label: 'Posted', render: (row) => formatDate(row.createdAt) },
+      ];
+    }
+
+    return [
+      { key: 'title', label: 'Job', render: (row) => <span className="cell-link">{row.title}</span> },
+      { key: 'displayId', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.displayId || row.id?.slice(0, 8)}</span> },
+      { key: 'type', label: 'Type', render: (row) => <StatusBadge status={row.type} /> },
+      { key: 'clientName', label: 'Client' },
+      { key: 'category', label: 'Category' },
+      { key: 'budget', label: 'Budget', render: (row) => formatCurrency(row.budget) },
+      { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
+      { key: 'proposalCount', label: 'Proposals' },
+      { key: 'createdAt', label: 'Posted', render: (row) => formatDate(row.createdAt) },
+      { key: 'flags', label: 'Flags', render: (row) => row.flags > 0 ? <StatusBadge status="flagged" label={row.flags} /> : '-' },
+    ];
+  }, [fil.type]);
 
   const openEditCat = (cat) => {
     setEditingCat(cat);

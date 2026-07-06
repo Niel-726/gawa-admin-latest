@@ -28,11 +28,12 @@ async function enrichJobs(jobs) {
 }
 
 async function listJobs(req, res) {
-  const { page = 1, limit = 20, status, clientId, search } = req.query;
+  const { page = 1, limit = 20, status, clientId, search, type } = req.query;
   const offset = (Math.max(1, +page) - 1) * +limit;
 
   let query = supabase.from('jobs').select('*', { count: 'exact' });
   if (status) query = query.eq('status', status);
+  if (type) query = query.eq('type', type);
   if (clientId || req.query.userId) query = query.eq('client_id', clientId || req.query.userId);
   if (search) query = query.or(`title.ilike.%${search}%,description.ilike.%${search}%`);
 
@@ -41,8 +42,72 @@ async function listJobs(req, res) {
     .range(offset, offset + +limit - 1);
 
   if (error) return res.status(500).json({ error: error.message });
+
+  const enriched = await enrichJobs(data || []);
+
+  // If filtering by contractor-based, also fetch contractor info and milestone progress
+  if (type === 'contractor-based' && enriched.length > 0) {
+    const jobIds = data.map((j) => j.id);
+
+    // Fetch accepted proposals
+    const { data: proposals } = await supabase
+      .from('proposals')
+      .select('*')
+      .in('job_id', jobIds)
+      .eq('status', 'accepted');
+
+    // Build contractor name map
+    const contractorIds = [...new Set((proposals || []).map((p) => p.talent_id))];
+    const contractorMap = {};
+    if (contractorIds.length > 0) {
+      const { data: contractors } = await supabase
+        .from('profiles')
+        .select('id, name')
+        .in('id', contractorIds);
+      if (contractors) contractors.forEach((c) => { contractorMap[c.id] = c.name; });
+    }
+
+    // Map accepted proposal by job
+    const acceptedByJob = {};
+    (proposals || []).forEach((p) => {
+      if (!acceptedByJob[p.job_id]) {
+        acceptedByJob[p.job_id] = {
+          contractorName: contractorMap[p.talent_id] || 'Unknown',
+          amount: p.amount,
+        };
+      }
+    });
+
+    // Fetch milestone task counts per job
+    const { data: allTasks } = await supabase
+      .from('job_tasks')
+      .select('job_id, status')
+      .in('job_id', jobIds);
+
+    const taskCountByJob = {};
+    (allTasks || []).forEach((t) => {
+      if (!taskCountByJob[t.job_id]) {
+        taskCountByJob[t.job_id] = { total: 0, completed: 0, disputed: 0 };
+      }
+      taskCountByJob[t.job_id].total++;
+      if (t.status === 'completed') taskCountByJob[t.job_id].completed++;
+      if (t.status === 'disputed') taskCountByJob[t.job_id].disputed++;
+    });
+
+    // Attach enrichment to each job
+    for (const job of enriched) {
+      const accepted = acceptedByJob[job.id];
+      const tc = taskCountByJob[job.id] || { total: 0, completed: 0, disputed: 0 };
+      job.contractorName = accepted?.contractorName || null;
+      job.contractorBid = accepted?.amount || null;
+      job.milestones = tc;
+      job.milestoneProgress = tc.total > 0 ? Math.round((tc.completed / tc.total) * 100) : 0;
+      job.hasDisputedMilestones = tc.disputed > 0;
+    }
+  }
+
   res.json({
-    data: await enrichJobs(data || []),
+    data: enriched,
     pagination: { total: count, page: +page, limit: +limit, totalPages: Math.ceil(count / +limit) },
   });
 }

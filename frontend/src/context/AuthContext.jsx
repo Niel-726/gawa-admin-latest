@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
-import { login as apiLogin } from '../api/auth';
+import * as authApi from '../api/auth';
 import { getById as getUserById } from '../api/users';
 import { setToken } from '../api/client';
 
@@ -20,14 +20,32 @@ export function AuthProvider({ children }) {
     const raw = getStored(STORAGE_KEY);
     return raw ? JSON.parse(raw) : null;
   });
-  const [isAuthenticated, setIsAuthenticated] = useState(() => !!getStored(TOKEN_KEY));
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const [initializing, setInitializing] = useState(true);
 
-  // Restore token on mount
   useEffect(() => {
     const storedToken = getStored(TOKEN_KEY);
-    if (storedToken) {
-      setToken(storedToken);
+    if (!storedToken) {
+      setInitializing(false);
+      return;
     }
+
+    setToken(storedToken);
+    authApi.me()
+      .then((response) => {
+        const userData = response?.data ?? response;
+        setUser(userData);
+        setIsAuthenticated(true);
+      })
+      .catch(() => {
+        setToken(null);
+        setStored(TOKEN_KEY, null);
+        setUser(null);
+        setIsAuthenticated(false);
+      })
+      .finally(() => {
+        setInitializing(false);
+      });
   }, []);
 
   // Persist user changes
@@ -37,7 +55,7 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (email, password) => {
     try {
-      const response = await apiLogin(email, password);
+      const response = await authApi.login(email, password);
       const { token, user: userData } = response.data;
       setToken(token);
       setStored(TOKEN_KEY, token);
@@ -71,7 +89,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated, login, logout, refetchUser }}>
+    <AuthContext.Provider value={{ user, isAuthenticated, initializing, login, logout, refetchUser }}>
       {children}
     </AuthContext.Provider>
   );

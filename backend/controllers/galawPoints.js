@@ -50,7 +50,7 @@ async function updatePack(req, res) {
     .single();
 
   if (error || !data) return res.status(404).json({ error: 'Pack not found' });
-  res.json({ data: { ...data, isActive: data.is_active, createdAt: data.created_at }, message: 'Pack updated' });
+  res.json({ data: { ...data, isActive: data.is_active, createdAt: data.created_at, updatedAt: data.updated_at }, message: 'Pack updated' });
 }
 
 async function deletePack(req, res) {

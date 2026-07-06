@@ -14,6 +14,7 @@ create extension if not exists "pgcrypto";
 -- ---------------------------------------------------------------------------
 create table if not exists public.profiles (
   id                uuid primary key references auth.users(id) on delete cascade,
+  display_id        text,
   name              text not null,
   email             text not null unique,
   phone             text,
@@ -32,6 +33,8 @@ create table if not exists public.profiles (
   created_at           timestamptz not null default now(),
   updated_at        timestamptz not null default now()
 );
+
+-- Add display_id to profiles (already added via ALTER TABLE)
 
 -- ---------------------------------------------------------------------------
 -- 1b. Entity Notes (polymorphic admin notes on any entity — jobs, disputes, appeals, etc.)
@@ -52,6 +55,13 @@ alter table public.entity_notes enable row level security;
 create policy "Staff can manage entity notes"
   on public.entity_notes for all
   using (public.is_staff());
+
+-- Add talent-specific profile fields
+-- (columns added separately so CREATE TABLE IF NOT EXISTS is not modified)
+alter table public.profiles add column if not exists bio text;
+alter table public.profiles add column if not exists hourly_rate numeric(10,2);
+alter table public.profiles add column if not exists availability text check (availability in ('available','busy')) default 'available';
+alter table public.profiles add column if not exists portfolio_items jsonb default '[]'::jsonb;
 
 -- ---------------------------------------------------------------------------
 -- 2. User Notes (admin notes on users)
@@ -84,7 +94,7 @@ create table if not exists public.jobs (
   title           text not null,
   type            text not null check (type in ('task-based','contractor-based')),
   description     text,
-  status          text not null default 'active' check (status in ('active','finished','flagged','cancelled')),
+  status          text not null default 'active' check (status in ('active','finished','flagged','cancelled','escalated')),
   client_id       uuid not null references public.profiles(id),
   budget          numeric(10,2),
   location        text,
@@ -97,6 +107,9 @@ create table if not exists public.jobs (
   updated_at      timestamptz not null default now()
 );
 
+-- Add display_id to jobs
+alter table public.jobs add column if not exists display_id text;
+
 -- ---------------------------------------------------------------------------
 -- 5. Proposals
 -- ---------------------------------------------------------------------------
@@ -106,6 +119,7 @@ create table if not exists public.proposals (
   talent_id           uuid not null references public.profiles(id),
   amount              numeric(10,2) not null,
   status              text not null default 'pending' check (status in ('pending','accepted','rejected','withdrawn')),
+  description         text,
   cover_letter        text,
   galaw_points_used   integer default 0,
   completion_status   text check (completion_status in ('in_progress','completed','verified')),
@@ -132,6 +146,9 @@ create table if not exists public.listings (
   created_at    timestamptz not null default now()
 );
 
+-- Add display_id to listings
+alter table public.listings add column if not exists display_id text;
+
 -- ---------------------------------------------------------------------------
 -- 7. Rentals
 -- ---------------------------------------------------------------------------
@@ -149,6 +166,9 @@ create table if not exists public.rentals (
   damage_report   text,
   created_at      timestamptz not null default now()
 );
+
+-- Add display_id to rentals
+alter table public.rentals add column if not exists display_id text;
 
 -- ---------------------------------------------------------------------------
 -- 8. Transactions
@@ -195,7 +215,8 @@ create table if not exists public.galaw_points_packs (
   price       numeric(10,2) not null,
   description text,
   is_active   boolean not null default true,
-  created_at  timestamptz not null default now()
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
 );
 
 -- ---------------------------------------------------------------------------
@@ -429,12 +450,15 @@ create table if not exists public.trust_ledger (
 -- 23. Job Tasks (milestones for job completion tracking)
 -- ---------------------------------------------------------------------------
 create table if not exists public.job_tasks (
-  id         uuid primary key default uuid_generate_v4(),
-  job_id     uuid not null references public.jobs(id) on delete cascade,
-  name       text not null,
-  status     text not null default 'pending' check (status in ('pending','in_progress','completed')),
-  milestone  text,
-  created_at timestamptz not null default now()
+  id          uuid primary key default uuid_generate_v4(),
+  job_id      uuid not null references public.jobs(id) on delete cascade,
+  name        text not null,
+  status      text not null default 'pending' check (status in ('pending','in_progress','completed','disputed')),
+  milestone   text,
+  amount      numeric(10,2),
+  deadline    timestamptz,
+  proof_files text[],
+  created_at  timestamptz not null default now()
 );
 
 create index if not exists idx_job_tasks_job  on public.job_tasks(job_id);
@@ -449,7 +473,58 @@ create policy "Staff can manage job tasks"
   using (public.is_staff());
 
 -- ---------------------------------------------------------------------------
--- 24. Notifications (admin-facing alerts)
+-- 24. Assessment Attempts (retake enforcement & history)
+-- ---------------------------------------------------------------------------
+create table if not exists public.assessment_attempts (
+  id              uuid primary key default uuid_generate_v4(),
+  user_id         uuid not null references public.profiles(id),
+  assessment_id   uuid not null references public.assessments(id),
+  attempted_at    timestamptz not null default now(),
+  score           integer not null default 0,
+  total_points    integer not null default 0,
+  result          text not null check (result in ('passed','failed')),
+  is_retake       boolean not null default false,
+  created_at      timestamptz not null default now()
+);
+
+create index if not exists idx_assessment_attempts_user on public.assessment_attempts(user_id);
+create index if not exists idx_assessment_attempts_assessment on public.assessment_attempts(assessment_id);
+create index if not exists idx_assessment_attempts_attempted on public.assessment_attempts(attempted_at);
+
+alter table public.assessment_attempts enable row level security;
+create policy "Staff can read assessment attempts"
+  on public.assessment_attempts for select
+  using (public.is_staff());
+create policy "Staff can insert assessment attempts"
+  on public.assessment_attempts for insert
+  with check (public.is_staff());
+
+-- ---------------------------------------------------------------------------
+-- 25. Assessment Retake Overrides (admin-granted retake exceptions)
+-- ---------------------------------------------------------------------------
+create table if not exists public.assessment_retake_overrides (
+  id              uuid primary key default uuid_generate_v4(),
+  user_id         uuid not null references public.profiles(id),
+  assessment_id   uuid references public.assessments(id),
+  granted_by      uuid not null references public.profiles(id),
+  reason          text not null,
+  expires_at      timestamptz not null,
+  created_at      timestamptz not null default now()
+);
+
+create index if not exists idx_retake_overrides_user on public.assessment_retake_overrides(user_id);
+create index if not exists idx_retake_overrides_expiry on public.assessment_retake_overrides(expires_at);
+
+alter table public.assessment_retake_overrides enable row level security;
+create policy "Staff can read retake overrides"
+  on public.assessment_retake_overrides for select
+  using (public.is_staff());
+create policy "Staff can insert retake overrides"
+  on public.assessment_retake_overrides for insert
+  with check (public.is_staff());
+
+-- ---------------------------------------------------------------------------
+-- 26. Notifications (admin-facing alerts)
 -- ---------------------------------------------------------------------------
 create table if not exists public.notifications (
   id          uuid primary key default uuid_generate_v4(),

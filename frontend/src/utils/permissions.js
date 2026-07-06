@@ -67,6 +67,13 @@ const PERMISSIONS = {
   manageQuestions: { admin: true, customer_support: false },
   takeAssessment: { admin: true, customer_support: false },
   gradeAssessment: { admin: true, customer_support: false },
+
+  viewEscalatedJobs: { admin: true, customer_support: true },
+  resolveEscalatedJob: { admin: true, customer_support: false },
+
+  viewAssessmentAttempts: { admin: true, customer_support: true },
+  grantRetakeException: { admin: true, customer_support: false },
+
 };
 
 export function hasPermission(userRole, permission) {

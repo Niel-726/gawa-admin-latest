@@ -131,12 +131,36 @@ export default function JobDetail() {
                 </div>
                 <div className="card-body">
                   {acceptedProp && (
-                    <div style={{ marginBottom: '1rem', padding: '0.75rem', background: 'var(--color-surface)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-success)' }}>
+                    <div style={{ marginBottom: '1rem', padding: '0.75rem', background: 'var(--color-surface)', borderRadius: 'var(--radius-md)', outline: '2px solid var(--color-success)', outlineOffset: '-1px' }}>
                       <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-success)', marginBottom: 6 }}><Check size={14} /> Accepted Proposal</div>
-                      <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                        <span style={{ fontSize: 13 }}><strong>{acceptedProp.talentName}</strong> - {formatCurrency(acceptedProp.amount)}</span>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                        <span style={{ fontSize: 13 }}>
+                          <strong
+                            className="cell-link"
+                            onClick={(e) => { e.stopPropagation(); navigate(`/users/${acceptedProp.talentId}`); }}
+                          >
+                            {acceptedProp.talentName}
+                          </strong>
+                          {' '}- {formatCurrency(acceptedProp.amount)}
+                        </span>
                         <StatusBadge status={acceptedProp.completionStatus || 'pending'} label={acceptedProp.completionStatus || 'Not started'} />
                       </div>
+                      {acceptedProp.description && (
+                        <div style={{ marginTop: 6 }}>
+                          <div className="detail-label" style={{ marginBottom: 2, fontSize: 12 }}>Description</div>
+                          <div style={{ fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>
+                            {acceptedProp.description}
+                          </div>
+                        </div>
+                      )}
+                      {acceptedProp.coverLetter && (
+                        <div style={{ marginTop: 6 }}>
+                          <div className="detail-label" style={{ marginBottom: 2, fontSize: 12 }}>Cover Letter</div>
+                          <div style={{ fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>
+                            {acceptedProp.coverLetter}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                   {proposals.length === 0 ? (
@@ -145,10 +169,27 @@ export default function JobDetail() {
                     proposals.map((p) => (
                       <div key={p.id} className="proposal-card" style={{ marginBottom: '0.75rem', padding: 'var(--space-4) var(--space-5)' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                          <span style={{ fontWeight: 600, fontSize: 13 }}>{p.talentName}</span>
+                          <span
+                            className="cell-link"
+                            style={{ fontWeight: 600, fontSize: 13 }}
+                            onClick={(e) => { e.stopPropagation(); navigate(`/users/${p.talentId}`); }}
+                          >
+                            {p.talentName}
+                          </span>
                           <span style={{ fontSize: 13 }}>{formatCurrency(p.amount)}</span>
                         </div>
-                        <div style={{ fontSize: 13, color: 'var(--color-text-muted)', marginBottom: 4 }}>{p.coverLetter}</div>
+                        {p.description && (
+                          <div style={{ marginBottom: 4 }}>
+                            <div className="detail-label" style={{ marginBottom: 2, fontSize: 12 }}>Description</div>
+                            <div style={{ fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>{p.description}</div>
+                          </div>
+                        )}
+                        {p.coverLetter && (
+                          <div style={{ marginBottom: 4 }}>
+                            <div className="detail-label" style={{ marginBottom: 2, fontSize: 12 }}>Cover Letter</div>
+                            <div style={{ fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>{p.coverLetter}</div>
+                          </div>
+                        )}
                         <div style={{ fontSize: 12, color: 'var(--color-text-muted)', display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
                           <span>GP Used: {p.galawPointsUsed}</span>
                           <span><StatusBadge status={p.status} /></span>

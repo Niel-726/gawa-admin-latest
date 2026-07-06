@@ -42,8 +42,10 @@ export default function Dashboard() {
   const openD = (dashStats.openDisputesList || []).slice(0, 4);
   const recentActions = dashStats.recentActions || [];
 
+  // Backend already excludes admin + customer_support from role queries.
+  // This client-side filter is a safety net for any leftover edge cases.
   const userRoleDistribution = (dashStats.userRoleDistribution || []).filter(
-    (item) => item.role !== 'Admin/Support'
+    (item) => item.role !== 'Admin' && item.role !== 'Customer support'
   );
 
   const verificationPct = stats.totalUsers > 0 ? Math.round((stats.verifiedUsers / stats.totalUsers) * 100) : 0;

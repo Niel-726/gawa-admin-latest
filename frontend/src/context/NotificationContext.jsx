@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useMemo } from 'react';
 import * as notificationsApi from '../api/notifications';
+import { useAuth } from './AuthContext';
 
 const NotificationContext = createContext(null);
 const PREFS_KEY = 'gawa_notification_prefs';
@@ -26,14 +27,20 @@ export function NotificationProvider({ children }) {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [preferences, setPreferences] = useState(getStoredPreferences);
+  const { isAuthenticated, initializing } = useAuth();
 
   // Persist preferences
   useEffect(() => {
     localStorage.setItem(PREFS_KEY, JSON.stringify(preferences));
   }, [preferences]);
 
-  // Fetch notifications from API on mount
+  // Fetch notifications from API when authenticated
   useEffect(() => {
+    if (initializing || !isAuthenticated) {
+      setLoading(false);
+      return;
+    }
+
     let mounted = true;
     setLoading(true);
     notificationsApi.list({ limit: 50 })
@@ -47,7 +54,7 @@ export function NotificationProvider({ children }) {
         if (mounted) setLoading(false);
       });
     return () => { mounted = false; };
-  }, []);
+  }, [initializing, isAuthenticated]);
 
   const addNotification = useCallback((type, title, description, link) => {
     const prefMap = {

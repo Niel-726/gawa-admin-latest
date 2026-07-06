@@ -28,6 +28,7 @@ const RentalDetail = lazy(() => import('./pages/RentalDetail'));
 const Assessments = lazy(() => import('./pages/Assessments'));
 const TakeAssessment = lazy(() => import('./pages/TakeAssessment'));
 const TrustLedger = lazy(() => import('./pages/TrustLedger'));
+const EscalatedJobs = lazy(() => import('./pages/EscalatedJobs'));
 
 function ProtectedRoute({ children, requiredPermission }) {
   const { user } = useAuth();
@@ -77,6 +78,7 @@ export default function App() {
           <Route path="/settings" element={<ProtectedRoute requiredPermission="viewSettings"><Settings /></ProtectedRoute>} />
           <Route path="/support" element={<ProtectedRoute requiredPermission="viewSupportDashboard"><SupportDashboard /></ProtectedRoute>} />
           {can('viewTransactions') && <Route path="/trust-ledger" element={<TrustLedger />} />}
+          <Route path="/escalated-jobs" element={<ProtectedRoute requiredPermission="viewEscalatedJobs"><EscalatedJobs /></ProtectedRoute>} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </Suspense>

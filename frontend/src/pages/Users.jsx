@@ -17,8 +17,6 @@ const roleFilters = [
     { value: 'talent', label: 'Talent' },
     { value: 'contractor', label: 'Contractor' },
     { value: 'equipment_owner', label: 'Equipment Owner' },
-    { value: 'admin', label: 'Admin' },
-    { value: 'customer_support', label: 'Support' },
   ]},
   { key: 'status', label: 'Status', placeholder: 'All Statuses', options: [
     { value: 'verified', label: 'Verified' },
@@ -62,6 +60,7 @@ export default function Users() {
         </div>
       </div>
     )},
+    { key: 'displayId', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.displayId || row.id?.slice(0, 8)}</span> },
     { key: 'role', label: 'Role', render: (row) => <StatusBadge status={row.role} /> },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
     { key: 'location', label: 'Location' },

@@ -1,7 +1,8 @@
 import { get } from './client';
+import { toQueryString } from '../utils/helpers';
 
-export const list = (params) => get(`/incidents?${new URLSearchParams(params)}`);
+export const list = (params) => get(`/incidents${toQueryString(params)}`);
 export const exportCsv = (params) => {
-  const qs = new URLSearchParams(params).toString();
-  window.open(`/api/incidents/export${qs ? '?' + qs : ''}`, '_blank');
+  const qs = toQueryString(params);
+  window.open(`/api/incidents/export${qs}`, '_blank');
 };

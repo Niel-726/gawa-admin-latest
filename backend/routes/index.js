@@ -21,13 +21,13 @@ router.use('/fee-config', require('./feeConfig'));
 router.use('/categories', require('./categories'));
 router.use('/questions', require('./questions'));
 router.use('/assessments', require('./assessments'));
+router.use('/assessment-attempts', require('./assessmentAttempts'));
 router.use('/notifications', require('./notifications'));
 router.use('/dashboard', require('./dashboard'));
 router.use('/trust-ledger', require('./trustLedger'));
 router.use('/notes', require('./notes'));
 router.use('/settings', require('./settings'));
 router.use('/entity-notes', require('./entityNotes'));
-
 // Task routes are mounted under jobs (must be BEFORE the generic /jobs/:id route)
 router.use('/jobs/:jobId/tasks', require('./tasks'));
 

@@ -41,4 +41,8 @@ async function resetPassword(req, res) {
   res.json({ message: 'Password reset successful' });
 }
 
-module.exports = { login, requestPasswordReset, resetPassword };
+function me(req, res) {
+  res.json({ data: req.user });
+}
+
+module.exports = { login, requestPasswordReset, resetPassword, me };

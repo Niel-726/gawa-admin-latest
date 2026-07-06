@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
@@ -11,14 +11,15 @@ import * as jobsApi from '../api/jobs';
 import * as listingsApi from '../api/listings';
 import * as disputesApi from '../api/disputes';
 import * as assessmentsApi from '../api/assessments';
-import { formatDate, formatDateTime, formatCurrency, getInitials, capitalizeWords } from '../utils/helpers';
+import * as assessmentAttemptsApi from '../api/assessmentAttempts';
+import { formatDate, formatDateTime, formatCurrency, getInitials, capitalizeWords, timeAgo } from '../utils/helpers';
 import Header from '../components/layout/Header';
 import StatusBadge from '../components/common/StatusBadge';
 import Tabs from '../components/common/Tabs';
 import NotesPanel from '../components/common/NotesPanel';
 import ConfirmModal from '../components/common/ConfirmModal';
 import DataTable from '../components/common/DataTable';
-import { Mail, Phone, Star, PhilippinePeso, Ban, RotateCcw, Flag, MapPin, ClipboardCheck } from 'lucide-react';
+import { Mail, Phone, Star, PhilippinePeso, Ban, RotateCcw, Flag, MapPin, ClipboardCheck, RefreshCw, Award, XCircle } from 'lucide-react';
 
 export default function UserDetail() {
   const { id } = useParams();
@@ -34,13 +35,46 @@ export default function UserDetail() {
   const [doAddNote] = useMutation(notesApi.add);
   const { data: userTransactions } = useApiData(() => transactionsApi.list({ userId: id, limit: 50 }), [id]);
   const { data: userJobs } = useApiData(() => jobsApi.list({ userId: id, limit: 50 }), [id]);
-  const { data: userListings } = useApiData(() => listingsApi.list({ ownerId: id, limit: 50 }), [id]);
+  const { data: userListings } = useApiData(
+    () => listingsApi.list({ ownerId: id, limit: 50 }),
+    [id],
+    {
+      defaultValue: [],
+      transform: (r) => r?.data ?? r ?? [],
+    }
+  );
   const { data: userDisputes } = useApiData(() => disputesApi.list({ limit: 50 }).then(r => (r?.data || r || []).filter(d => d.reporterId === id || d.respondentId === id)), [id]);
 
   const [activeTab, setActiveTab] = useState('profile');
   const [showConfirm, setShowConfirm] = useState(null);
   const [suspensionDays, setSuspensionDays] = useState(7);
   const [suspensionReason, setSuspensionReason] = useState('');
+  const [showOverrideModal, setShowOverrideModal] = useState({ open: false, assessmentId: '' });
+  const [overrideReason, setOverrideReason] = useState('');
+  const [processingOverride, setProcessingOverride] = useState(false);
+
+  const { data: attemptHistory, loading: attemptsLoading, refetch: refetchAttempts } = useApiData(
+    () => assessmentAttemptsApi.getUserAttempts(id),
+    [id],
+    {
+      defaultValue: { data: [], stats: { totalAttempts: 0, passedAttempts: 0, failedAttempts: 0, passRate: 0, lastAttemptDate: null, lastResult: null } },
+      immediate: false,
+    }
+  );
+
+  const { data: activeOverrides, refetch: refetchOverrides } = useApiData(
+    () => assessmentAttemptsApi.getActiveOverrides(id),
+    [id],
+    { defaultValue: [], immediate: false }
+  );
+
+  // Auto-load attempts + overrides when assessments tab becomes active
+  useEffect(() => {
+    if (activeTab === 'assessments') {
+      refetchAttempts();
+      refetchOverrides();
+    }
+  }, [activeTab]);
 
   if (loading) {
     return (
@@ -63,7 +97,7 @@ export default function UserDetail() {
     );
   }
 
-  const tabs = ['profile', 'jobs', 'listings', 'transactions', 'disputes', 'notes'];
+  const tabs = ['profile', 'jobs', 'listings', 'transactions', 'disputes', 'assessments', 'notes'];
 
   const handleAction = async (action) => {
     try {
@@ -148,6 +182,7 @@ export default function UserDetail() {
                 <div className="detail-field"><div className="detail-label">Location</div><div className="detail-value">{user.location || 'N/A'}</div></div>
                 <div className="detail-field"><div className="detail-label">Role</div><div className="detail-value">{capitalizeWords(user.role)}</div></div>
                 <div className="detail-field"><div className="detail-label">Status</div><div className="detail-value"><StatusBadge status={user.status} /></div></div>
+                <div className="detail-field"><div className="detail-label">User ID</div><div className="detail-value"><span className="text-xs font-mono">{user.displayId || user.id?.slice(0, 8) || 'N/A'}</span></div></div>
                 {isSuspended && user.suspendedUntil && (
                   <div className="detail-field">
                     <div className="detail-label">Suspended Until</div>
@@ -190,6 +225,26 @@ export default function UserDetail() {
           </div>
         )}
 
+        {activeTab === 'listings' && (
+          <div className="card">
+            <div className="card-body p-0">
+              <DataTable
+                columns={[
+                  { key: 'title', label: 'Listing', render: (row) => <span className="cell-link">{row.title}</span> },
+                  { key: 'displayId', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.displayId || row.id?.slice(0, 8)}</span> },
+                  { key: 'category', label: 'Category' },
+                  { key: 'dailyRate', label: 'Daily Rate', render: (row) => formatCurrency(row.dailyRate) },
+                  { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
+                  { key: 'flags', label: 'Flags', render: (row) => row.flags > 0 ? <StatusBadge status="flagged" label={row.flags} /> : '-' },
+                ]}
+                data={userListings}
+                emptyMessage="No listings found for this user."
+                pageSize={5}
+              />
+            </div>
+          </div>
+        )}
+
         {activeTab === 'transactions' && (
           <div className="card">
             <div className="card-body p-0">
@@ -205,6 +260,140 @@ export default function UserDetail() {
                 emptyMessage="No transactions found."
                 pageSize={5}
               />
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'assessments' && (
+          <div className="card">
+            <div className="card-header">
+              <h3>Assessment Attempt History</h3>
+              <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+                {can('grantRetakeException') && (
+                  <button className="btn btn-outline btn-sm" onClick={() => setShowOverrideModal({ open: true, assessmentId: '' })}>
+                    <RefreshCw size={14} /> Grant Retake Exception
+                  </button>
+                )}
+                <button className="btn btn-ghost btn-sm" onClick={() => refetchAttempts()}>
+                  <RefreshCw size={13} />
+                </button>
+              </div>
+            </div>
+            <div className="card-body">
+              {/* Summary Stats */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '0.75rem', marginBottom: 'var(--space-4)' }}>
+                <div style={{ padding: '0.75rem', background: 'var(--color-surface)', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
+                  <div style={{ fontSize: 24, fontWeight: 700 }}>{attemptHistory?.stats?.totalAttempts || 0}</div>
+                  <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Total Attempts</div>
+                </div>
+                <div style={{ padding: '0.75rem', background: 'var(--color-surface)', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--color-success)' }}>{attemptHistory?.stats?.passRate || 0}%</div>
+                  <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Pass Rate</div>
+                </div>
+                <div style={{ padding: '0.75rem', background: 'var(--color-surface)', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--color-success)' }}>{attemptHistory?.stats?.passedAttempts || 0}</div>
+                  <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Passed</div>
+                </div>
+                <div style={{ padding: '0.75rem', background: 'var(--color-surface)', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
+                  <div style={{ fontSize: 24, fontWeight: 700, color: 'var(--color-error)' }}>{attemptHistory?.stats?.failedAttempts || 0}</div>
+                  <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Failed</div>
+                </div>
+                <div style={{ padding: '0.75rem', background: 'var(--color-surface)', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
+                  <div style={{ fontSize: 14, fontWeight: 600 }}>{attemptHistory?.stats?.lastAttemptDate ? timeAgo(attemptHistory.stats.lastAttemptDate) : 'N/A'}</div>
+                  <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Last Attempt</div>
+                </div>
+                <div style={{ padding: '0.75rem', background: 'var(--color-surface)', borderRadius: 'var(--radius-md)', textAlign: 'center' }}>
+                  <div style={{ fontSize: 14, fontWeight: 600 }}>
+                    {attemptHistory?.stats?.lastResult ? (
+                      <StatusBadge status={attemptHistory.stats.lastResult === 'passed' ? 'approved' : 'rejected'} label={attemptHistory.stats.lastResult === 'passed' ? 'Passed' : 'Failed'} />
+                    ) : 'N/A'}
+                  </div>
+                  <div style={{ fontSize: 11, color: 'var(--color-text-muted)' }}>Last Result</div>
+                </div>
+              </div>
+
+              {/* Active Overrides */}
+              {activeOverrides?.length > 0 && (
+                <div style={{ marginBottom: 'var(--space-3)', padding: '0.75rem', background: 'var(--color-warning-subtle, #fef3c7)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-warning)' }}>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-warning)', marginBottom: 4 }}>
+                    <Award size={14} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                    Active Retake Exceptions
+                  </div>
+                  {activeOverrides.map((ov) => (
+                    <div key={ov.id} style={{ fontSize: 12, color: 'var(--color-text)', marginTop: 4 }}>
+                      <span>Granted by {ov.grantedByName}: "{ov.reason}"</span>
+                      <span style={{ color: 'var(--color-text-muted)', marginLeft: 8 }}>
+                        Expires {timeAgo(ov.expiresAt)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {/* Attempt History Table */}
+              <div className="p-0">
+                {attemptsLoading ? (
+                  <div className="empty-state" style={{ padding: '2rem' }}>
+                    <div className="empty-state-text">Loading attempt history...</div>
+                  </div>
+                ) : attemptHistory?.data?.length > 0 ? (
+                  <DataTable
+                    columns={[
+                      {
+                        key: 'attemptedAt',
+                        label: 'Date/Time (PHT)',
+                        render: (row) => {
+                          const d = new Date(row.attemptedAt);
+                          const pht = d.toLocaleString('en-PH', { timeZone: 'Asia/Manila', year: 'numeric', month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+                          return <span title={pht}>{pht}</span>;
+                        },
+                      },
+                      {
+                        key: 'assessmentInfo',
+                        label: 'Category',
+                        render: (row) => row.assessmentInfo?.categoryName || row.assessmentId?.slice(0, 8) || 'N/A',
+                      },
+                      {
+                        key: 'score',
+                        label: 'Score',
+                        render: (row) => `${row.score}/${row.totalPoints}`,
+                      },
+                      {
+                        key: 'result',
+                        label: 'Result',
+                        render: (row) => (
+                          <StatusBadge
+                            status={row.result === 'passed' ? 'approved' : 'rejected'}
+                            label={row.result === 'passed' ? 'Passed' : 'Failed'}
+                          />
+                        ),
+                      },
+                      {
+                        key: 'isRetake',
+                        label: 'Type',
+                        render: (row) => (
+                          <StatusBadge
+                            status={row.isRetake ? 'pending' : 'active'}
+                            label={row.isRetake ? 'Retake' : 'First attempt'}
+                          />
+                        ),
+                      },
+                    ]}
+                    data={attemptHistory.data}
+                    pageSize={5}
+                    sortable={false}
+                    emptyMessage="No assessment attempts yet."
+                  />
+                ) : (
+                  <div className="empty-state" style={{ padding: '2rem' }}>
+                    <ClipboardCheck size={36} />
+                    <div className="empty-state-text">No assessment attempts yet</div>
+                    <div className="empty-state-sub" style={{ fontSize: 12, marginTop: 4 }}>
+                      The talent has not taken any assessments.
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         )}
@@ -303,6 +492,107 @@ export default function UserDetail() {
           onConfirm={() => handleAction(showConfirm)}
           onCancel={() => setShowConfirm(null)}
         />
+      )}
+
+      {/* Grant Retake Exception Modal */}
+      {showOverrideModal.open && (
+        <div className="modal-overlay" onClick={() => { setShowOverrideModal({ open: false, assessmentId: '' }); setOverrideReason(''); }}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
+            <div className="modal-header">
+              <h3>Grant Retake Exception</h3>
+              <button className="modal-close" onClick={() => { setShowOverrideModal({ open: false, assessmentId: '' }); setOverrideReason(''); }}>
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+            <div className="modal-body">
+              <div style={{ padding: '0.75rem', background: 'var(--color-warning-subtle, #fef3c7)', borderRadius: 'var(--radius-md)', marginBottom: '1rem', border: '1px solid var(--color-warning)', color: 'var(--color-warning)', fontSize: 13, lineHeight: 1.5 }}>
+                <RefreshCw size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                <strong>Override daily retake limit?</strong>
+                <br />
+                This will allow <strong>{user.name}</strong> to retake the selected assessment immediately, bypassing the once-per-day restriction. The exception expires at the end of today (Philippine Time).
+              </div>
+
+              <div className="form-group" style={{ marginBottom: '0.75rem' }}>
+                <label className="form-label">Assessment</label>
+                {attemptHistory?.data?.length > 0 ? (
+                  <select
+                    className="form-select"
+                    value={showOverrideModal.assessmentId}
+                    onChange={(e) => setShowOverrideModal((prev) => ({ ...prev, assessmentId: e.target.value }))}
+                    style={{ width: '100%' }}
+                  >
+                    <option value="">Select an assessment category...</option>
+                    {[...new Set(attemptHistory.data.map(a => a.assessmentId))].map((aid) => {
+                      const info = attemptHistory.data.find(a => a.assessmentId === aid)?.assessmentInfo;
+                      return (
+                        <option key={aid} value={aid}>
+                          {info?.categoryName || aid?.slice(0, 8)}
+                        </option>
+                      );
+                    })}
+                  </select>
+                ) : (
+                  <input
+                    className="form-input"
+                    placeholder="Assessment ID or Category name..."
+                    value={showOverrideModal.assessmentId}
+                    onChange={(e) => setShowOverrideModal((prev) => ({ ...prev, assessmentId: e.target.value }))}
+                    style={{ width: '100%' }}
+                  />
+                )}
+              </div>
+
+              <div className="form-group">
+                <label className="form-label">
+                  Reason <span style={{ color: 'var(--color-error)' }}>*</span>
+                </label>
+                <textarea
+                  className="form-textarea"
+                  rows={3}
+                  placeholder="Explain why this retake exception is needed..."
+                  value={overrideReason}
+                  onChange={(e) => setOverrideReason(e.target.value)}
+                  style={{ width: '100%' }}
+                  disabled={processingOverride}
+                  autoFocus
+                />
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-outline" onClick={() => { setShowOverrideModal({ open: false, assessmentId: '' }); setOverrideReason(''); }} disabled={processingOverride}>
+                Cancel
+              </button>
+              <button
+                className="btn btn-accent"
+                disabled={!showOverrideModal.assessmentId || !overrideReason.trim() || processingOverride}
+                onClick={async () => {
+                  setProcessingOverride(true);
+                  try {
+                    await assessmentAttemptsApi.grantOverride(id, {
+                      assessmentId: showOverrideModal.assessmentId,
+                      reason: overrideReason.trim(),
+                    });
+                    addNotification('moderation_decision', 'Retake Exception Granted', `Retake exception granted for ${user.name}`);
+                    setShowOverrideModal({ open: false, assessmentId: '' });
+                    setOverrideReason('');
+                    refetchAttempts();
+                    refetchOverrides();
+                  } catch {}
+                  setProcessingOverride(false);
+                }}
+              >
+                {processingOverride ? (
+                  <>
+                    <div className="page-loading__spinner" style={{ width: 14, height: 14, borderWidth: 2, display: 'inline-block', marginRight: 6, verticalAlign: 'middle' }} />
+                    Processing...
+                  </>
+                ) : (
+                  <><Award size={15} /> Grant Exception</>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

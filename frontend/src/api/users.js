@@ -1,6 +1,7 @@
 import { get, post, patch, del } from './client';
+import { toQueryString } from '../utils/helpers';
 
-export const list = (params) => get(`/users?${new URLSearchParams(params)}`);
+export const list = (params) => get(`/users${toQueryString(params)}`);
 export const getById = (id) => get(`/users/${id}`);
 export const invite = (body) => post('/users/invite', body);
 export const update = (id, body) => patch(`/users/${id}`, body);

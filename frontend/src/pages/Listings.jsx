@@ -39,6 +39,7 @@ export default function Listings() {
 
   const columns = [
     { key: 'title', label: 'Listing', render: (row) => <span className="cell-link">{row.title}</span> },
+    { key: 'displayId', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.displayId || row.id?.slice(0, 8)}</span> },
     { key: 'category', label: 'Category' },
     { key: 'ownerName', label: 'Owner' },
     { key: 'dailyRate', label: 'Daily Rate', render: (row) => formatCurrency(row.dailyRate) },

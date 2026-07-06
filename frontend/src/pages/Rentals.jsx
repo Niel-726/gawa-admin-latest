@@ -38,7 +38,7 @@ export default function Rentals() {
   }, [fil, rentals]);
 
   const columns = [
-    { key: 'id', label: 'ID', render: (row) => <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>{row.id}</span> },
+    { key: 'displayId', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.displayId || row.id?.slice(0, 8)}</span> },
     { key: 'listingTitle', label: 'Equipment' },
     { key: 'renterName', label: 'Renter' },
     { key: 'ownerName', label: 'Owner' },

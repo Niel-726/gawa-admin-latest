@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { useNotifications } from '../../context/NotificationContext';
 import { usePermissions } from '../../utils/permissions';
 import { getInitials } from '../../utils/helpers';
-import { House, Users, UserRoundCheck, Briefcase, ToolCaseIcon, Building2, ArrowLeftRightIcon, CoinsIcon, ShieldAlertIcon, Mail, CogIcon, ChevronLeft, ChevronRight, Bell, LogOut, ClipboardCheck, Landmark } from 'lucide-react';
+import { House, Users, UserRoundCheck, Briefcase, ToolCaseIcon, Building2, ArrowLeftRightIcon, CoinsIcon, ShieldAlertIcon, Mail, CogIcon, ChevronLeft, ChevronRight, Bell, LogOut, ClipboardCheck, Landmark, AlertTriangle, ClipboardList } from 'lucide-react';
 import NotificationPanel from '../common/NotificationPanel';
 
 const navItems = [
@@ -21,6 +21,7 @@ const navItems = [
   { label: 'Galaw Points', path: '/galaw-points', icon: CoinsIcon, permission: 'viewGalawPoints' },
   { label: 'Trust Ledger', path: '/trust-ledger', icon: Landmark, permission: 'viewTransactions' },
   { section: 'Oversight' },
+  { label: 'Escalated Jobs', path: '/escalated-jobs', icon: AlertTriangle, permission: 'viewEscalatedJobs' },
   { label: 'Assessments', path: '/assessments', icon: ClipboardCheck, permission: 'viewAssessments' },
   { label: 'Oversight', path: '/oversight', icon: ShieldAlertIcon, permission: 'viewDisputes' },
   { section: 'Communication' },

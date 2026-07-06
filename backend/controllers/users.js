@@ -4,7 +4,8 @@ async function listUsers(req, res) {
   const { page = 1, limit = 20, role, status, verified, search } = req.query;
   const offset = (Math.max(1, +page) - 1) * +limit;
 
-  let query = supabase.from('profiles').select('*', { count: 'exact' });
+  let query = supabase.from('profiles').select('*', { count: 'exact' })
+    .not('role', 'in', '("admin","customer_support")');
   if (role) query = query.eq('role', role);
   if (status) query = query.eq('status', status);
   if (verified !== undefined) query = query.eq('verified', verified === 'true');
@@ -18,6 +19,7 @@ async function listUsers(req, res) {
   res.json({
     data: data.map(u => ({
       ...u,
+      displayId: u.display_id,
       notes: [],
       joinedAt: u.created_at,
       suspendedUntil: u.suspended_until,
@@ -44,6 +46,7 @@ async function getUserById(req, res) {
   res.json({
     data: {
       ...user,
+      displayId: user.display_id,
       notes: notes || [],
       joinedAt: user.created_at,
       suspendedUntil: user.suspended_until,
@@ -78,6 +81,7 @@ async function suspendUser(req, res) {
   res.json({
     data: {
       ...data,
+      displayId: data.display_id,
       suspendedUntil: data.suspended_until,
       suspensionReason: data.suspension_reason,
     },
@@ -99,7 +103,7 @@ async function reinstateUser(req, res) {
     .single();
 
   if (error || !data) return res.status(404).json({ error: 'User not found' });
-  res.json({ data, message: 'User reinstated' });
+  res.json({ data: { ...data, displayId: data.display_id }, message: 'User reinstated' });
 }
 
 async function flagUser(req, res) {
@@ -121,7 +125,7 @@ async function flagUser(req, res) {
 
   if (error) return res.status(500).json({ error: error.message });
   res.json({
-    data: { ...data, joinedAt: data.created_at, suspendedUntil: data.suspended_until, suspensionReason: data.suspension_reason },
+    data: { ...data, displayId: data.display_id, joinedAt: data.created_at, suspendedUntil: data.suspended_until, suspensionReason: data.suspension_reason },
     message: `User flagged (${newFlags} total flag(s))`,
   });
 }
@@ -158,6 +162,7 @@ async function listEscalatedUsers(req, res) {
 
   const mapUser = (u) => ({
     ...u,
+    displayId: u.display_id,
     joinedAt: u.created_at,
     suspendedUntil: u.suspended_until,
     suspensionReason: u.suspension_reason,
@@ -200,6 +205,7 @@ async function escalateToDeletion(req, res) {
   res.json({
     data: {
       ...data,
+      displayId: data.display_id,
       joinedAt: data.created_at,
       suspendedUntil: data.suspended_until,
       suspensionReason: data.suspension_reason,
@@ -241,6 +247,7 @@ async function removeFromEscalation(req, res) {
   res.json({
     data: {
       ...data,
+      displayId: data.display_id,
       joinedAt: data.created_at,
       suspendedUntil: data.suspended_until,
       suspensionReason: data.suspension_reason,
@@ -268,6 +275,7 @@ async function updateUser(req, res) {
   res.json({
     data: {
       ...data,
+      displayId: data.display_id,
       joinedAt: data.created_at,
       suspendedUntil: data.suspended_until,
       suspensionReason: data.suspension_reason,

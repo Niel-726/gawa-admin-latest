@@ -101,3 +101,20 @@ export function debounce(fn, ms = 300) {
     timer = setTimeout(() => fn(...args), ms);
   };
 }
+
+/**
+ * Convert an object to a query string, removing keys with undefined or null values.
+ * Prevents URLSearchParams from serializing undefined as the string "undefined".
+ */
+export function toQueryString(params) {
+  const cleaned = {};
+  if (params) {
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') {
+        cleaned[key] = value;
+      }
+    });
+  }
+  const qs = new URLSearchParams(cleaned).toString();
+  return qs ? `?${qs}` : '';
+}

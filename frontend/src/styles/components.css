@@ -26,6 +26,18 @@
   border-radius: var(--radius-lg);
 }
 
+.btn-primary {
+  background: var(--color-accent);
+  color: var(--color-surface);
+  border-color: var(--color-accent);
+  font-weight: 600;
+}
+
+.btn-primary:hover {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+}
+
 .btn-accent {
   background: var(--color-accent);
   color: var(--color-surface);
@@ -514,11 +526,25 @@
   outline-offset: -2px;
 }
 
+.cell-link {
+  color: var(--color-accent);
+  font-weight: 500;
+  cursor: pointer;
+  transition: color var(--transition);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.cell-link:hover {
+  color: var(--color-accent-hover);
+}
+
 .data-table .cell-link {
   color: var(--color-accent);
   font-weight: 500;
   cursor: pointer;
   transition: color var(--transition);
+  text-decoration: none;
 }
 
 .data-table .cell-link:hover {
