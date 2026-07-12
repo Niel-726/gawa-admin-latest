@@ -22,6 +22,7 @@ const config = {
   jwtSecret: process.env.JWT_SECRET,
   jwtExpiry: process.env.JWT_EXPIRY || '24h',
   corsOrigins: process.env.CORS_ORIGINS || 'http://localhost:3000',
+  frontendUrl: process.env.FRONTEND_URL || 'http://localhost:3000',
   bcryptSaltRounds: 10,
 
   // Supabase

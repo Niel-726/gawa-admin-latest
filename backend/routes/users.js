@@ -15,6 +15,7 @@ router.patch('/:id', authenticate, authorize(ROLES.ADMIN), ctrl.updateUser);
 router.post('/:id/suspend', authenticate, authorize(ROLES.ADMIN), ctrl.suspendUser);
 router.post('/:id/reinstate', authenticate, authorize(ROLES.ADMIN), ctrl.reinstateUser);
 router.post('/:id/flag', authenticate, authorize(ROLES.ADMIN), ctrl.flagUser);
+router.post('/:id/reset-password', authenticate, authorize(ROLES.ADMIN), validate(schemas.adminResetPassword), ctrl.adminResetPassword);
 router.post('/:id/escalate', authenticate, authorize(ROLES.ADMIN), ctrl.escalateToDeletion);
 router.post('/:id/remove-from-escalation', authenticate, authorize(ROLES.ADMIN), ctrl.removeFromEscalation);
 router.delete('/:id', authenticate, authorize(ROLES.ADMIN), ctrl.deleteUser);

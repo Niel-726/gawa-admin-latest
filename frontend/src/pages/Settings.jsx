@@ -6,6 +6,7 @@ import { useApiData } from '../utils/useApiData';
 import * as usersApi from '../api/users';
 import * as settingsApi from '../api/settings';
 import * as incidentsApi from '../api/incidents';
+import * as authApi from '../api/auth';
 import { formatDateTime } from '../utils/helpers';
 import Header from '../components/layout/Header';
 import Tabs from '../components/common/Tabs';
@@ -85,8 +86,9 @@ export default function Settings() {
   ]);
   const [sessionMsg, setSessionMsg] = useState('');
 
-  const handlePasswordReset = (e) => {
+  const handlePasswordReset = async (e) => {
     e.preventDefault();
+    setPwMsg('');
     if (pwForm.newPw !== pwForm.confirm) {
       setPwMsg('Passwords do not match');
       return;
@@ -95,9 +97,14 @@ export default function Settings() {
       setPwMsg('Password must be at least 6 characters');
       return;
     }
-    setPwMsg('Password updated successfully');
-    setPwForm({ current: '', newPw: '', confirm: '' });
-    setTimeout(() => setPwMsg(''), 3000);
+    try {
+      await authApi.changePassword(pwForm.current, pwForm.newPw);
+      setPwMsg('Password updated successfully');
+      setPwForm({ current: '', newPw: '', confirm: '' });
+    } catch (err) {
+      setPwMsg(err?.error || 'Failed to update password');
+    }
+    setTimeout(() => setPwMsg(''), 4000);
   };
 
   const handleInvite = async (e) => {

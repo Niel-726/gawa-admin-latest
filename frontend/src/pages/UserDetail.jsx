@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
 import { usePermissions } from '../utils/permissions';
 import { useApiData, useMutation } from '../utils/useApiData';
-import { getById as getUserById, suspend, reinstate, flagUser } from '../api/users';
+import { getById as getUserById, suspend, reinstate, flagUser, resetPassword } from '../api/users';
 import * as notesApi from '../api/notes';
 import * as transactionsApi from '../api/transactions';
 import * as jobsApi from '../api/jobs';
@@ -49,6 +49,12 @@ export default function UserDetail() {
   const [showConfirm, setShowConfirm] = useState(null);
   const [suspensionDays, setSuspensionDays] = useState(7);
   const [suspensionReason, setSuspensionReason] = useState('');
+  const [showPwReset, setShowPwReset] = useState(false);
+  const [pwNew, setPwNew] = useState('');
+  const [pwConfirm, setPwConfirm] = useState('');
+  const [pwError, setPwError] = useState('');
+  const [pwProcessing, setPwProcessing] = useState(false);
+
   const [showOverrideModal, setShowOverrideModal] = useState({ open: false, assessmentId: '' });
   const [overrideReason, setOverrideReason] = useState('');
   const [processingOverride, setProcessingOverride] = useState(false);
@@ -99,6 +105,8 @@ export default function UserDetail() {
 
   const tabs = ['profile', 'jobs', 'listings', 'transactions', 'disputes', 'assessments', 'notes'];
 
+  const resetPwForm = () => { setPwNew(''); setPwConfirm(''); setPwError(''); };
+
   const handleAction = async (action) => {
     try {
       if (action === 'suspend') {
@@ -116,12 +124,36 @@ export default function UserDetail() {
     setSuspensionReason('');
   };
 
+  const handlePasswordReset = async () => {
+    if (pwNew !== pwConfirm) {
+      setPwError('Passwords do not match');
+      return;
+    }
+    if (pwNew.length < 6) {
+      setPwError('Password must be at least 6 characters');
+      return;
+    }
+    setPwProcessing(true);
+    setPwError('');
+    try {
+      await resetPassword(id, pwNew);
+      addNotification('moderation_decision', 'Password Reset', `Password reset for ${user.name}`, `/users/${user.id}`);
+      setShowPwReset(false);
+      resetPwForm();
+    } catch (err) {
+      setPwError(err?.error || 'Failed to reset password');
+    } finally {
+      setPwProcessing(false);
+    }
+  };
+
   const isSuspended = user.status === 'suspended';
   const isExpiredSuspension = isSuspended && user.suspendedUntil && new Date(user.suspendedUntil) < new Date();
 
   const actionButtons = [
     { label: 'Suspend Account', action: 'suspend', permission: 'suspendUser', show: !isSuspended },
     { label: 'Reinstate Account', action: 'reinstate', permission: 'reinstateUser', show: isSuspended },
+    { label: 'Reset Password', action: 'reset-password', permission: 'resetPassword', show: true },
     { label: 'Flag Account', action: 'flag', permission: 'flagUser', show: true },
   ];
 
@@ -164,7 +196,10 @@ export default function UserDetail() {
         </div>
         <div className="flex flex-col gap-2">
           {actionButtons.filter(b => b.show && can(b.permission)).map((btn) => (
-            <button key={btn.action} className="btn btn-outline btn-sm" onClick={() => setShowConfirm(btn.action)}>{btn.label}</button>
+            <button key={btn.action} className="btn btn-outline btn-sm" onClick={() => {
+              if (btn.action === 'reset-password') setShowPwReset(true);
+              else setShowConfirm(btn.action);
+            }}>{btn.label}</button>
           ))}
           <button className="btn btn-accent btn-sm" onClick={() => navigate('/messages')}>Send Message</button>
         </div>
@@ -492,6 +527,60 @@ export default function UserDetail() {
           onConfirm={() => handleAction(showConfirm)}
           onCancel={() => setShowConfirm(null)}
         />
+      )}
+
+      {showPwReset && (
+        <div className="modal-overlay" onClick={() => { setShowPwReset(false); resetPwForm(); }}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 440 }}>
+            <div className="modal-header">
+              <h3>Reset Password</h3>
+              <button className="modal-close" onClick={() => { setShowPwReset(false); resetPwForm(); }}>
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+            <div className="modal-body">
+              <p style={{ color: 'var(--color-text-muted)', lineHeight: 1.6, marginBottom: '1rem' }}>
+                Set a new password for <strong>{user.name}</strong>
+              </p>
+              <div className="form-group" style={{ marginBottom: '0.75rem' }}>
+                <label className="form-label">New Password</label>
+                <input
+                  className="form-input"
+                  type="password"
+                  placeholder="Enter new password"
+                  value={pwNew}
+                  onChange={(e) => setPwNew(e.target.value)}
+                  disabled={pwProcessing}
+                  autoFocus
+                />
+              </div>
+              <div className="form-group" style={{ marginBottom: '0.75rem' }}>
+                <label className="form-label">Confirm Password</label>
+                <input
+                  className="form-input"
+                  type="password"
+                  placeholder="Confirm new password"
+                  value={pwConfirm}
+                  onChange={(e) => setPwConfirm(e.target.value)}
+                  disabled={pwProcessing}
+                />
+              </div>
+              {pwError && (
+                <div style={{ fontSize: 13, color: 'var(--color-error)', marginBottom: '0.75rem' }}>
+                  {pwError}
+                </div>
+              )}
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-outline" onClick={() => { setShowPwReset(false); resetPwForm(); }} disabled={pwProcessing}>
+                Cancel
+              </button>
+              <button className="btn btn-primary" onClick={handlePasswordReset} disabled={!pwNew || !pwConfirm || pwProcessing}>
+                {pwProcessing ? 'Resetting...' : 'Reset Password'}
+              </button>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Grant Retake Exception Modal */}

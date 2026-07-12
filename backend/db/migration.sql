@@ -190,3 +190,22 @@ alter table public.verifications add column if not exists remarks text;
 -- GALAW POINTS PACKS: Add updated_at if missing
 -- ---------------------------------------------------------------------------
 alter table public.galaw_points_packs add column if not exists updated_at timestamptz not null default now();
+
+-- ---------------------------------------------------------------------------
+-- JOB COMPLETION FLOW: Add review window columns to proposals
+-- ---------------------------------------------------------------------------
+alter table public.proposals add column if not exists completed_at timestamptz;
+alter table public.proposals add column if not exists review_deadline timestamptz;
+alter table public.proposals add column if not exists client_responded_at timestamptz;
+alter table public.proposals add column if not exists client_response text check (client_response in ('confirmed','disputed'));
+
+alter table public.proposals drop constraint if exists proposals_completion_status_check;
+alter table public.proposals add constraint proposals_completion_status_check
+  check (completion_status in ('in_progress','completed','verified','disputed'));
+
+-- Add 'disputed' to jobs.status
+alter table public.jobs drop constraint if exists jobs_status_check;
+alter table public.jobs add constraint jobs_status_check
+  check (status in ('active','finished','flagged','cancelled','escalated','disputed'));
+
+create index if not exists idx_proposals_completion_review on public.proposals(completion_status, review_deadline);

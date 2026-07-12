@@ -21,7 +21,6 @@ const navItems = [
   { label: 'Galaw Points', path: '/galaw-points', icon: CoinsIcon, permission: 'viewGalawPoints' },
   { label: 'Trust Ledger', path: '/trust-ledger', icon: Landmark, permission: 'viewTransactions' },
   { section: 'Oversight' },
-  { label: 'Escalated Jobs', path: '/escalated-jobs', icon: AlertTriangle, permission: 'viewEscalatedJobs' },
   { label: 'Assessments', path: '/assessments', icon: ClipboardCheck, permission: 'viewAssessments' },
   { label: 'Oversight', path: '/oversight', icon: ShieldAlertIcon, permission: 'viewDisputes' },
   { section: 'Communication' },

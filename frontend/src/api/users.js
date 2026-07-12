@@ -9,3 +9,4 @@ export const suspend = (id, options = {}) => post(`/users/${id}/suspend`, option
 export const reinstate = (id) => post(`/users/${id}/reinstate`);
 export const flagUser = (id) => post(`/users/${id}/flag`);
 export const remove = (id) => del(`/users/${id}`);
+export const resetPassword = (id, newPassword) => post(`/users/${id}/reset-password`, { newPassword });

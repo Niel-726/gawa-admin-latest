@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
@@ -57,6 +58,9 @@ export default function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               required
             />
+            <div style={{ textAlign: 'right', marginTop: 4 }}>
+              <Link to="/reset-password" style={{ fontSize: 13, color: 'var(--color-primary)' }}>Forgot password?</Link>
+            </div>
           </div>
           {error && <div className="login-error">{error}</div>}
           <button type="submit" className="btn btn-primary btn-lg w-full" disabled={loading}>

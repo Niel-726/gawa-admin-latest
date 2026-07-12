@@ -28,7 +28,7 @@ const RentalDetail = lazy(() => import('./pages/RentalDetail'));
 const Assessments = lazy(() => import('./pages/Assessments'));
 const TakeAssessment = lazy(() => import('./pages/TakeAssessment'));
 const TrustLedger = lazy(() => import('./pages/TrustLedger'));
-const EscalatedJobs = lazy(() => import('./pages/EscalatedJobs'));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
 
 function ProtectedRoute({ children, requiredPermission }) {
   const { user } = useAuth();
@@ -45,7 +45,18 @@ export default function App() {
   const { can } = usePermissions(user?.role);
 
   if (!isAuthenticated) {
-    return <LoginPage />;
+    return (
+      <Suspense fallback={
+        <div className="page-loading">
+          <div className="page-loading__spinner" />
+        </div>
+      }>
+        <Routes>
+          <Route path="/reset-password" element={<ResetPasswordPage />} />
+          <Route path="*" element={<LoginPage />} />
+        </Routes>
+      </Suspense>
+    );
   }
 
   return (
@@ -78,7 +89,6 @@ export default function App() {
           <Route path="/settings" element={<ProtectedRoute requiredPermission="viewSettings"><Settings /></ProtectedRoute>} />
           <Route path="/support" element={<ProtectedRoute requiredPermission="viewSupportDashboard"><SupportDashboard /></ProtectedRoute>} />
           {can('viewTransactions') && <Route path="/trust-ledger" element={<TrustLedger />} />}
-          <Route path="/escalated-jobs" element={<ProtectedRoute requiredPermission="viewEscalatedJobs"><EscalatedJobs /></ProtectedRoute>} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
       </Suspense>

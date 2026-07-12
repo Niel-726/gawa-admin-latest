@@ -284,6 +284,13 @@ async function updateUser(req, res) {
   });
 }
 
+async function adminResetPassword(req, res) {
+  const { newPassword } = req.body;
+  const { error } = await supabase.auth.admin.updateUserById(req.params.id, { password: newPassword });
+  if (error) return res.status(400).json({ error: error.message });
+  res.json({ message: 'Password reset successful' });
+}
+
 async function inviteUser(req, res) {
   const { name, email, role } = req.body;
   if (!name || !email || !role) return res.status(400).json({ error: 'Name, email, and role are required' });
@@ -315,5 +322,5 @@ async function inviteUser(req, res) {
 }
 
 module.exports = {  listUsers, getUserById, updateUser, suspendUser, reinstateUser, deleteUser, inviteUser, flagUser,
-  listEscalatedUsers, escalateToDeletion, removeFromEscalation,
+  listEscalatedUsers, escalateToDeletion, removeFromEscalation, adminResetPassword,
 };

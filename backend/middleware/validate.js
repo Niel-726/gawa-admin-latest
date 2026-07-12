@@ -45,6 +45,22 @@ const schemas = {
     password: z.string().min(1, 'Password is required'),
   }),
 
+  requestReset: z.object({
+    email: z.string().email('Invalid email address'),
+  }),
+  resetPassword: z.object({
+    accessToken: z.string().min(1, 'Access token is required'),
+    newPassword: z.string().min(6, 'Password must be at least 6 characters'),
+  }),
+  changePassword: z.object({
+    currentPassword: z.string().min(1, 'Current password is required'),
+    newPassword: z.string().min(6, 'Password must be at least 6 characters'),
+  }),
+
+  adminResetPassword: z.object({
+    newPassword: z.string().min(6, 'Password must be at least 6 characters'),
+  }),
+
   // Users
   inviteUser: z.object({
     name: z.string().min(1, 'Name is required').max(100),

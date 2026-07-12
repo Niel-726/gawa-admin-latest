@@ -25,7 +25,8 @@ export function useApiData(fetchFn, deps = [], options = {}) {
     try {
       const response = await fetchFn();
       if (mountedRef.current) {
-        const result = response?.data ?? response ?? defaultValue;
+        const hasWrappedPayload = response && typeof response === 'object' && 'data' in response && ('stats' in response || 'pagination' in response || 'meta' in response || 'message' in response);
+        const result = hasWrappedPayload ? response : (response?.data ?? response ?? defaultValue);
         setData(transform ? transform(result) : result);
       }
     } catch (err) {
@@ -41,7 +42,21 @@ export function useApiData(fetchFn, deps = [], options = {}) {
   useEffect(() => {
     mountedRef.current = true;
     if (immediate) fetch();
-    return () => { mountedRef.current = false; };
+
+    const handleRevalidate = () => {
+      if (document.visibilityState === 'visible') {
+        fetch();
+      }
+    };
+
+    window.addEventListener('focus', handleRevalidate);
+    document.addEventListener('visibilitychange', handleRevalidate);
+
+    return () => {
+      mountedRef.current = false;
+      window.removeEventListener('focus', handleRevalidate);
+      document.removeEventListener('visibilitychange', handleRevalidate);
+    };
   }, [fetch, immediate]);
 
   return { data, loading, error, refetch: fetch };

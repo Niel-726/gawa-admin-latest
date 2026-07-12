@@ -437,6 +437,75 @@ async function seed() {
   console.log(`  ✓ Seeded ${proposals.length} proposals`);
 
   // -----------------------------------------------------------------------
+  // 5b. Seed completion flow data
+  // -----------------------------------------------------------------------
+  console.log('\n--- Seeding Completion Flow Data ---');
+
+  // Fetch all proposals to update specific ones with completion flow states
+  const { data: allProposals } = await supabase
+    .from('proposals')
+    .select('id, job_id, talent_id, status');
+
+  // Scenario 1: Auto-escalated — worker marked done, client never responded, deadline passed
+  // TJ-4 (Steel Gate Repair) antonio.flores → completion_status=completed, review_deadline in past, no client response
+  {
+    const tj4JobId = jobIds['Steel Gate Repair'];
+    const p = (allProposals || []).find(pr => pr.job_id === tj4JobId && pr.talent_id === userId('antonio.flores@email.com'));
+    if (p) {
+      await supabase.from('proposals').update({
+        completion_status: 'completed',
+        completed_at: '2025-06-15T10:00:00Z',
+        review_deadline: '2025-06-18T10:00:00Z',
+        client_responded_at: null,
+        client_response: null,
+      }).eq('id', p.id);
+    }
+  }
+
+  // Scenario 2: Disputed — client disputed completion, admin review pending
+  // TJ-3 (Office Electrical Rewiring) fernando.santiago → disputed
+  {
+    const tj3JobId = jobIds['Office Electrical Rewiring'];
+    const p = (allProposals || []).find(pr => pr.job_id === tj3JobId && pr.talent_id === userId('fernando.santiago@email.com'));
+    if (p) {
+      await supabase.from('proposals').update({
+        completion_status: 'disputed',
+        completed_at: '2025-07-01T08:00:00Z',
+        review_deadline: '2025-07-04T08:00:00Z',
+        client_responded_at: '2025-07-03T10:00:00Z',
+        client_response: 'disputed',
+      }).eq('id', p.id);
+      await supabase.from('jobs').update({ status: 'disputed', updated_at: '2025-07-03T10:00:00Z' }).eq('id', tj3JobId);
+    }
+  }
+
+  // Scenario 3: Confirmed — client confirmed, payment released, job finished
+  // CJ-1 (Commercial Building Full Rewiring) pedro.reyes → verified
+  {
+    const cj1JobId = jobIds['Commercial Building Full Rewiring'];
+    const p = (allProposals || []).find(pr => pr.job_id === cj1JobId && pr.talent_id === userId('pedro.reyes@email.com'));
+    if (p) {
+      await supabase.from('proposals').update({
+        completion_status: 'verified',
+        completed_at: '2025-05-25T09:00:00Z',
+        review_deadline: '2025-05-28T09:00:00Z',
+        client_responded_at: '2025-05-27T14:00:00Z',
+        client_response: 'confirmed',
+      }).eq('id', p.id);
+    }
+  }
+
+  // Escalated job: CJ-5 (Heavy Equipment Transport & Rigging) → status=escalated
+  {
+    const cj5JobId = jobIds['Heavy Equipment Transport & Rigging'];
+    if (cj5JobId) {
+      await supabase.from('jobs').update({ status: 'escalated', updated_at: '2025-07-05T08:00:00Z' }).eq('id', cj5JobId);
+    }
+  }
+
+  console.log('  ✓ Completion flow data seeded');
+
+  // -----------------------------------------------------------------------
   // 6. Seed listings (only equipment owners: usr-013, usr-014, usr-015)
   // -----------------------------------------------------------------------
   console.log('\n--- Seeding Listings ---');

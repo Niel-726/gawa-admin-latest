@@ -6,6 +6,14 @@ import { setToken } from '../api/client';
 const AuthContext = createContext(null);
 const STORAGE_KEY = 'gawa_admin_user';
 const TOKEN_KEY = 'gawa_admin_token';
+const defaultAuthState = {
+  user: null,
+  isAuthenticated: false,
+  initializing: false,
+  login: async () => false,
+  logout: () => {},
+  refetchUser: async () => {},
+};
 
 function getStored(key) {
   try { return localStorage.getItem(key); } catch { return null; }
@@ -46,6 +54,18 @@ export function AuthProvider({ children }) {
       .finally(() => {
         setInitializing(false);
       });
+  }, []);
+
+  useEffect(() => {
+    const handleAuthExpired = () => {
+      setToken(null);
+      setStored(TOKEN_KEY, null);
+      setUser(null);
+      setIsAuthenticated(false);
+    };
+
+    window.addEventListener('auth:expired', handleAuthExpired);
+    return () => window.removeEventListener('auth:expired', handleAuthExpired);
   }, []);
 
   // Persist user changes
@@ -97,6 +117,5 @@ export function AuthProvider({ children }) {
 
 export function useAuth() {
   const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error('useAuth must be used within AuthProvider');
-  return ctx;
+  return ctx ?? defaultAuthState;
 }

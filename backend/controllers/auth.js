@@ -1,4 +1,6 @@
 const supabase = require('../db/supabase');
+const config = require('../config');
+const { createClient } = require('@supabase/supabase-js');
 
 async function login(req, res) {
   const { email, password } = req.body;
@@ -25,7 +27,9 @@ async function requestPasswordReset(req, res) {
   const { email } = req.body;
   if (!email) return res.status(400).json({ error: 'Email is required' });
 
-  const { error } = await supabase.auth.resetPasswordForEmail(email);
+  const { data, error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: `${config.frontendUrl}/reset-password`,
+  });
   if (error) return res.status(400).json({ error: error.message });
 
   res.json({ message: 'Password reset email sent' });
@@ -35,14 +39,36 @@ async function resetPassword(req, res) {
   const { accessToken, newPassword } = req.body;
   if (!accessToken || !newPassword) return res.status(400).json({ error: 'Access token and new password are required' });
 
-  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  const anonClient = createClient(config.supabaseUrl, config.supabaseAnonKey);
+  const { data: { user }, error: tokenError } = await anonClient.auth.getUser(accessToken);
+  if (tokenError || !user) {
+    return res.status(401).json({ error: 'Invalid or expired reset token' });
+  }
+
+  const { error } = await supabase.auth.admin.updateUserById(user.id, { password: newPassword });
   if (error) return res.status(400).json({ error: error.message });
 
   res.json({ message: 'Password reset successful' });
+}
+
+async function changePassword(req, res) {
+  const { currentPassword, newPassword } = req.body;
+  const userEmail = req.user.email;
+
+  const { error: signInError } = await supabase.auth.signInWithPassword({
+    email: userEmail,
+    password: currentPassword,
+  });
+  if (signInError) return res.status(401).json({ error: 'Current password is incorrect' });
+
+  const { error } = await supabase.auth.admin.updateUserById(req.user.id, { password: newPassword });
+  if (error) return res.status(400).json({ error: error.message });
+
+  res.json({ message: 'Password updated successfully' });
 }
 
 function me(req, res) {
   res.json({ data: req.user });
 }
 
-module.exports = { login, requestPasswordReset, resetPassword, me };
+module.exports = { login, requestPasswordReset, resetPassword, changePassword, me };

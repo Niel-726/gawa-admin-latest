@@ -10,7 +10,9 @@ import { list as listReports } from '../api/reports';
 import { list as listAppeals } from '../api/appeals';
 import { list as listReviews } from '../api/reviews';
 import { list as listUserIncidents, updateStatus as updateIncidentStatus } from '../api/userIncidents';
-import { formatDate, formatDateTime, timeAgo, getInitials } from '../utils/helpers';
+import { list as listEscalated } from '../api/escalatedJobs';
+import { listDisputed, resolveDispute as resolveCompletionDispute } from '../api/completions';
+import { formatDate, formatDateTime, formatCurrency, timeAgo, getInitials } from '../utils/helpers';
 import Header from '../components/layout/Header';
 import Tabs from '../components/common/Tabs';
 import FilterBar from '../components/common/FilterBar';
@@ -19,15 +21,19 @@ import DataTable from '../components/common/DataTable';
 import StatusBadge from '../components/common/StatusBadge';
 import SeverityBadge from '../components/common/SeverityBadge';
 import DetailPanel from '../components/common/DetailPanel';
+import EvidenceGallery from '../components/common/EvidenceGallery';
+import CaseTimeline from '../components/common/CaseTimeline';
 import ConfirmModal from '../components/common/ConfirmModal';
-import { Star, Skull, Clock, AlertTriangle } from 'lucide-react';
+import { Star, Skull, Clock, AlertTriangle, ShieldAlert, CheckCircle, XCircle, User, Briefcase, ExternalLink, FileText } from 'lucide-react';
 
 const oversightTabs = [
   { key: 'disputes', label: 'Disputes' },
   { key: 'moderation', label: 'Moderation' },
   { key: 'incidents', label: 'Incidents' },
   { key: 'appeals', label: 'Appeals' },
-  { key: 'escalations', label: 'Escalations' },
+  { key: 'escalated-jobs', label: 'Escalated Jobs' },
+  { key: 'disputed-completions', label: 'Disputed Completions' },
+  { key: 'escalations', label: 'Account Escalations' },
 ];
 
 const disputeFilters = [
@@ -168,6 +174,31 @@ export default function Oversight() {
     defaultValue: [], transform: (r) => r?.data ?? r ?? [],
   });
 
+  // Escalated jobs
+  const { data: escalatedJobs, loading: escJobsLoading, refetch: refetchEscJobs } = useApiData(() => listEscalated({ limit: 100 }), [], {
+    defaultValue: [], transform: (r) => r?.data ?? r ?? [],
+  });
+
+  // Disputed completions
+  const { data: disputedCompletions, loading: dispLoading, refetch: refetchDisp } = useApiData(() => listDisputed({ limit: 100 }), [], {
+    defaultValue: [], transform: (r) => r?.data ?? r ?? [],
+  });
+
+  // Escalated jobs review state
+  const [escJobSearch, setEscJobSearch] = useState('');
+  const [selectedEscJob, setSelectedEscJob] = useState(null);
+  const [escJobTab, setEscJobTab] = useState('details');
+  const [escJobAction, setEscJobAction] = useState(null);
+  const [escJobNote, setEscJobNote] = useState('');
+  const [escJobProcessing, setEscJobProcessing] = useState(false);
+
+  // Disputed completions review state
+  const [selectedDispJob, setSelectedDispJob] = useState(null);
+  const [dispTab, setDispTab] = useState('details');
+  const [dispAction, setDispAction] = useState(null);
+  const [dispNote, setDispNote] = useState('');
+  const [dispProcessing, setDispProcessing] = useState(false);
+
   // Escalation queue state
   const [escTab, setEscTab] = useState('expired');
   const [actionTarget, setActionTarget] = useState(null);
@@ -275,6 +306,304 @@ export default function Oversight() {
       setSelectedIncident(null);
     } catch {}
   };
+
+  const handleResolveEscJob = async () => {
+    if (!escJobAction || !escJobNote.trim()) return;
+    setEscJobProcessing(true);
+    try {
+      const response = await post(`/jobs/${escJobAction.job.id}/resolve`, { action: escJobAction.action, adminNote: escJobNote.trim() });
+      const message = response?.message || 'Job resolved successfully.';
+      addNotification('moderation_decision', `Escalated Job ${escJobAction.action === 'approve' ? 'Approved' : 'Rejected'}`, `${escJobAction.job.title} — ${escJobNote.trim()}`, `/jobs/${escJobAction.job.id}`);
+      setEscJobAction(null);
+      setSelectedEscJob(null);
+      setEscJobNote('');
+      refetchEscJobs();
+    } catch {} finally {
+      setEscJobProcessing(false);
+    }
+  };
+
+  const handleResolveDisp = async () => {
+    if (!dispAction || !dispNote.trim()) return;
+    setDispProcessing(true);
+    try {
+      await resolveCompletionDispute(dispAction.job.id, { action: dispAction.action, adminNote: dispNote.trim() });
+      addNotification('moderation_decision', `Dispute ${dispAction.action === 'approve' ? 'Approved' : 'Rejected'}`, `${dispAction.job.title} — ${dispNote.trim()}`, `/jobs/${dispAction.job.id}`);
+      setDispAction(null);
+      setSelectedDispJob(null);
+      setDispNote('');
+      refetchDisp();
+    } catch {} finally {
+      setDispProcessing(false);
+    }
+  };
+
+  const buildEscJobTimeline = (job) => {
+    const entries = [];
+    if (job.createdAt) entries.push({ date: job.createdAt, title: 'Job Posted', description: `Job "${job.title}" was created`, completed: true });
+    if (job.talent?.submittedAt) entries.push({ date: job.talent.submittedAt, title: 'Proposal Accepted', description: `${job.talent.talentInfo?.name} was hired`, completed: true });
+    if (job.talent?.completionStatus === 'completed' || job.talent?.proofFiles?.length > 0) entries.push({ date: job.updatedAt, title: 'Proof Submitted', description: 'Talent marked job as done', completed: true });
+    if (job.status === 'escalated') entries.push({ date: job.updatedAt, title: 'Escalated to Admin', description: 'Client did not respond — awaiting admin review', completed: false, actor: 'System' });
+    return entries;
+  };
+
+  const buildDispTimeline = (job) => {
+    const entries = [];
+    if (job.createdAt) entries.push({ date: job.createdAt, title: 'Job Posted', description: `Job "${job.title}" was created`, completed: true });
+    if (job.talent?.submittedAt) entries.push({ date: job.talent.submittedAt, title: 'Proposal Accepted', description: `${job.talent.talentInfo?.name} was hired`, completed: true });
+    if (job.talent?.completionStatus === 'completed' || job.talent?.proofFiles?.length > 0) entries.push({ date: job.talent?.completedAt || job.updatedAt, title: 'Talent Marked Done', description: 'Talent marked job as complete', completed: true });
+    if (job.status === 'disputed') entries.push({ date: job.updatedAt, title: 'Disputed by Client', description: 'Client disputed the completion — awaiting admin review', completed: false, actor: 'Client' });
+    return entries;
+  };
+
+  const getProofFiles = (job) => job.talent?.proofFiles || [];
+
+  const renderEscalatedJobs = () => {
+    const filtered = escJobSearch ? escalatedJobs.filter((j) =>
+      j.title?.toLowerCase().includes(escJobSearch.toLowerCase()) ||
+      j.clientInfo?.name?.toLowerCase().includes(escJobSearch.toLowerCase()) ||
+      j.talent?.talentInfo?.name?.toLowerCase().includes(escJobSearch.toLowerCase())
+    ) : escalatedJobs;
+
+    return (
+      <>
+        <div className="card">
+          <div className="card-header">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <ShieldAlert size={18} style={{ color: 'var(--color-warning)' }} />
+              <span style={{ fontWeight: 600, fontSize: 14 }}>Jobs awaiting review ({escalatedJobs.length})</span>
+            </div>
+            <input className="form-input" style={{ maxWidth: 240, padding: '0.375rem 0.625rem', fontSize: 13 }} placeholder="Search jobs..." value={escJobSearch} onChange={(e) => setEscJobSearch(e.target.value)} />
+          </div>
+          <div className="card-body p-0">
+            <DataTable
+              columns={[
+                { key: 'title', label: 'Job', render: (row) => (<div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><ShieldAlert size={15} style={{ color: 'var(--color-warning)', flexShrink: 0 }} /><span className="cell-link">{row.title}</span></div>) },
+                { key: 'clientName', label: 'Client', render: (row) => row.clientInfo?.name || row.clientId?.slice(0, 8) || 'Unknown' },
+                { key: 'talentName', label: 'Talent', render: (row) => row.talent?.talentInfo?.name || 'N/A' },
+                { key: 'budget', label: 'Budget', render: (row) => formatCurrency(row.budget) },
+                { key: 'updatedAt', label: 'Escalated', render: (row) => <span title={formatDateTime(row.updatedAt)}>{timeAgo(row.updatedAt)}</span> },
+                { key: 'actions', label: '', width: '100px', render: (row) => (<button className="btn btn-accent btn-sm" onClick={(e) => { e.stopPropagation(); setSelectedEscJob(row); setEscJobTab('details'); setEscJobNote(''); setEscJobAction(null); }}>Review</button>) },
+              ]}
+              data={filtered}
+              onRowClick={(row) => { setSelectedEscJob(row); setEscJobTab('details'); setEscJobNote(''); setEscJobAction(null); }}
+              pageSize={10}
+              emptyMessage={escJobsLoading ? 'Loading escalated jobs...' : 'No escalated jobs.'}
+              sortable={false}
+            />
+          </div>
+        </div>
+
+        <DetailPanel open={!!selectedEscJob} onClose={() => { setSelectedEscJob(null); setEscJobAction(null); setEscJobNote(''); }}
+          title={selectedEscJob ? (<div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><ShieldAlert size={16} style={{ color: 'var(--color-warning)' }} /><span>{selectedEscJob.title}</span></div>) : ''}>
+          {selectedEscJob && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+              {can('resolveEscalatedJob') && (
+                <div style={{ display: 'flex', gap: '0.5rem', padding: 'var(--space-3) var(--space-4)', background: 'var(--color-surface)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
+                  <button className="btn btn-success btn-sm" style={{ flex: 1 }} onClick={() => { setEscJobAction({ action: 'approve', job: selectedEscJob }); setEscJobNote(''); }}><CheckCircle size={15} /> Approve & Release</button>
+                  <button className="btn btn-danger btn-sm" style={{ flex: 1 }} onClick={() => { setEscJobAction({ action: 'reject', job: selectedEscJob }); setEscJobNote(''); }}><XCircle size={15} /> Reject & Investigate</button>
+                </div>
+              )}
+              <Tabs tabs={[{ key: 'details', label: 'Details' }, { key: 'proof', label: 'Proof' }, { key: 'timeline', label: 'Timeline' }, { key: 'parties', label: 'Parties' }]} activeTab={escJobTab} onChange={setEscJobTab} />
+              {escJobTab === 'details' && (
+                <div className="card"><div className="card-body">
+                  <div className="detail-grid" style={{ gap: 'var(--space-3)' }}>
+                    <div className="detail-field"><div className="detail-label">Status</div><div className="detail-value"><StatusBadge status={selectedEscJob.status} /></div></div>
+                    <div className="detail-field"><div className="detail-label">Type</div><div className="detail-value" style={{ textTransform: 'capitalize' }}>{selectedEscJob.type?.replace('-', ' ')}</div></div>
+                    <div className="detail-field"><div className="detail-label">Budget</div><div className="detail-value">{formatCurrency(selectedEscJob.budget)}</div></div>
+                    <div className="detail-field"><div className="detail-label">Client</div><div className="detail-value">{selectedEscJob.clientInfo?.name || 'Unknown'}</div></div>
+                    <div className="detail-field"><div className="detail-label">Talent</div><div className="detail-value">{selectedEscJob.talent?.talentInfo?.name || 'N/A'}</div></div>
+                    <div className="detail-field"><div className="detail-label">Location</div><div className="detail-value">{selectedEscJob.location || 'N/A'}</div></div>
+                    <div className="detail-field"><div className="detail-label">Category</div><div className="detail-value">{selectedEscJob.category || 'N/A'}</div></div>
+                    <div className="detail-field"><div className="detail-label">Created</div><div className="detail-value">{formatDateTime(selectedEscJob.createdAt)}</div></div>
+                    <div className="detail-field"><div className="detail-label">Escalated</div><div className="detail-value">{formatDateTime(selectedEscJob.updatedAt)}</div></div>
+                  </div>
+                  {selectedEscJob.description && <div style={{ marginTop: 'var(--space-3)' }}><div className="detail-label">Description</div><p style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--color-text-muted)', whiteSpace: 'pre-wrap' }}>{selectedEscJob.description}</p></div>}
+                </div></div>
+              )}
+              {escJobTab === 'proof' && (
+                <div className="card"><div className="card-header"><h3>Proof of Completion</h3>{selectedEscJob.talent?.talentInfo?.name && <span style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Submitted by {selectedEscJob.talent.talentInfo.name}</span>}</div><div className="card-body">
+                  {getProofFiles(selectedEscJob).length > 0 ? (<div><EvidenceGallery items={getProofFiles(selectedEscJob)} /></div>) : (<div className="empty-state" style={{ padding: '2rem' }}><FileText size={36} /><div className="empty-state-text">No proof submitted</div></div>)}
+                </div></div>
+              )}
+              {escJobTab === 'timeline' && (<div className="card"><div className="card-header"><h3>Job Timeline</h3></div><div className="card-body"><CaseTimeline entries={buildEscJobTimeline(selectedEscJob)} /></div></div>)}
+              {escJobTab === 'parties' && (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+                  <div className="card"><div className="card-header"><h3><User size={14} /> Client</h3><button className="btn btn-ghost btn-sm" onClick={() => navigate(`/users/${selectedEscJob.clientId}`)}><ExternalLink size={13} /> Profile</button></div><div className="card-body"><div className="detail-grid" style={{ gap: 'var(--space-2)' }}>
+                    <div className="detail-field"><div className="detail-label">Name</div><div className="detail-value">{selectedEscJob.clientInfo?.name || 'Unknown'}</div></div>
+                    <div className="detail-field"><div className="detail-label">Email</div><div className="detail-value">{selectedEscJob.clientInfo?.email || 'N/A'}</div></div>
+                    <div className="detail-field"><div className="detail-label">Phone</div><div className="detail-value">{selectedEscJob.clientInfo?.phone || 'N/A'}</div></div>
+                    <div className="detail-field"><div className="detail-label">Location</div><div className="detail-value">{selectedEscJob.clientInfo?.location || 'N/A'}</div></div>
+                  </div></div></div>
+                  <div className="card"><div className="card-header"><h3><Briefcase size={14} /> Talent</h3>{selectedEscJob.talent?.talentId && <button className="btn btn-ghost btn-sm" onClick={() => navigate(`/users/${selectedEscJob.talent.talentId}`)}><ExternalLink size={13} /> Profile</button>}</div><div className="card-body">
+                    {selectedEscJob.talent ? (<div className="detail-grid" style={{ gap: 'var(--space-2)' }}>
+                      <div className="detail-field"><div className="detail-label">Name</div><div className="detail-value">{selectedEscJob.talent.talentInfo?.name || 'Unknown'}</div></div>
+                      <div className="detail-field"><div className="detail-label">Email</div><div className="detail-value">{selectedEscJob.talent.talentInfo?.email || 'N/A'}</div></div>
+                      <div className="detail-field"><div className="detail-label">Bid</div><div className="detail-value">{formatCurrency(selectedEscJob.talent.amount)}</div></div>
+                    </div>) : (<div className="empty-state" style={{ padding: '1rem' }}><div className="empty-state-text">No talent assigned</div></div>)}
+                  </div></div>
+                </div>
+              )}
+            </div>
+          )}
+        </DetailPanel>
+
+        {escJobAction && (
+          <div className="modal-overlay" onClick={() => { if (!escJobProcessing) { setEscJobAction(null); setEscJobNote(''); } }}>
+            <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 500 }}>
+              <div className="modal-header">
+                <h3>{escJobAction.action === 'approve' ? 'Approve & Release Payment' : 'Reject & Flag for Investigation'}</h3>
+                <button className="modal-close" onClick={() => { if (!escJobProcessing) { setEscJobAction(null); setEscJobNote(''); } }} disabled={escJobProcessing}>
+                  <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                </button>
+              </div>
+              <div className="modal-body">
+                {escJobAction.action === 'approve' ? (
+                  <div style={{ padding: '0.75rem', background: 'var(--color-success-subtle, #dcfce7)', borderRadius: 'var(--radius-md)', marginBottom: '1rem', border: '1px solid var(--color-success)', color: 'var(--color-success)', fontSize: 13, lineHeight: 1.5 }}>
+                    <CheckCircle size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                    <strong>Approve this job?</strong><br />Payment of {formatCurrency(escJobAction.job.budget)} will be released to {escJobAction.job.talent?.talentInfo?.name || 'the talent'} and the job will be marked as finished.
+                  </div>
+                ) : (
+                  <div style={{ padding: '0.75rem', background: 'var(--color-error-subtle, #fee2e2)', borderRadius: 'var(--radius-md)', marginBottom: '1rem', border: '1px solid var(--color-error)', color: 'var(--color-error)', fontSize: 13, lineHeight: 1.5 }}>
+                    <XCircle size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                    <strong>Reject this job?</strong><br />The job will be flagged for investigation. No payment released.
+                  </div>
+                )}
+                <div className="form-group">
+                  <label className="form-label">Admin Note <span style={{ color: 'var(--color-error)' }}>*</span></label>
+                  <textarea className="form-textarea" rows={4} placeholder={escJobAction.action === 'approve' ? 'Explain why...' : 'Describe the issue...'} value={escJobNote} onChange={(e) => setEscJobNote(e.target.value)} style={{ width: '100%' }} disabled={escJobProcessing} autoFocus />
+                </div>
+              </div>
+              <div className="modal-footer">
+                <button className="btn btn-outline" onClick={() => { setEscJobAction(null); setEscJobNote(''); }} disabled={escJobProcessing}>Cancel</button>
+                <button className={`btn ${escJobAction.action === 'approve' ? 'btn-success' : 'btn-danger'}`} onClick={handleResolveEscJob} disabled={!escJobNote.trim() || escJobProcessing}>
+                  {escJobProcessing ? 'Processing...' : escJobAction.action === 'approve' ? (<><CheckCircle size={15} /> Approve & Release</>) : (<><XCircle size={15} /> Reject & Investigate</>)}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </>
+    );
+  };
+
+  const renderDisputedCompletions = () => (
+    <>
+      <div className="card">
+        <div className="card-header">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ShieldAlert size={18} style={{ color: 'var(--color-error)' }} />
+            <span style={{ fontWeight: 600, fontSize: 14 }}>Completions disputed by clients ({disputedCompletions.length})</span>
+          </div>
+        </div>
+        <div className="card-body p-0">
+          <DataTable
+            columns={[
+              { key: 'title', label: 'Job', render: (row) => (<div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><ShieldAlert size={15} style={{ color: 'var(--color-error)', flexShrink: 0 }} /><span className="cell-link">{row.title}</span></div>) },
+              { key: 'clientName', label: 'Client', render: (row) => row.clientInfo?.name || row.clientId?.slice(0, 8) || 'Unknown' },
+              { key: 'talentName', label: 'Talent', render: (row) => row.talent?.talentInfo?.name || 'N/A' },
+              { key: 'budget', label: 'Budget', render: (row) => formatCurrency(row.budget) },
+              { key: 'updatedAt', label: 'Disputed', render: (row) => <span title={formatDateTime(row.updatedAt)}>{timeAgo(row.updatedAt)}</span> },
+              { key: 'actions', label: '', width: '100px', render: (row) => (<button className="btn btn-accent btn-sm" onClick={(e) => { e.stopPropagation(); setSelectedDispJob(row); setDispTab('details'); setDispNote(''); setDispAction(null); }}>Review</button>) },
+            ]}
+            data={disputedCompletions}
+            onRowClick={(row) => { setSelectedDispJob(row); setDispTab('details'); setDispNote(''); setDispAction(null); }}
+            pageSize={10}
+            emptyMessage={dispLoading ? 'Loading...' : 'No disputed completions.'}
+            sortable={false}
+          />
+        </div>
+      </div>
+
+      <DetailPanel open={!!selectedDispJob} onClose={() => { setSelectedDispJob(null); setDispAction(null); setDispNote(''); }}
+        title={selectedDispJob ? (<div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><ShieldAlert size={16} style={{ color: 'var(--color-error)' }} /><span>{selectedDispJob.title}</span></div>) : ''}>
+        {selectedDispJob && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+            {can('resolveEscalatedJob') && (
+              <div style={{ display: 'flex', gap: '0.5rem', padding: 'var(--space-3) var(--space-4)', background: 'var(--color-surface)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
+                <button className="btn btn-success btn-sm" style={{ flex: 1 }} onClick={() => { setDispAction({ action: 'approve', job: selectedDispJob }); setDispNote(''); }}><CheckCircle size={15} /> Approve & Release</button>
+                <button className="btn btn-danger btn-sm" style={{ flex: 1 }} onClick={() => { setDispAction({ action: 'reject', job: selectedDispJob }); setDispNote(''); }}><XCircle size={15} /> Reject & Investigate</button>
+              </div>
+            )}
+            <Tabs tabs={[{ key: 'details', label: 'Details' }, { key: 'proof', label: 'Proof' }, { key: 'timeline', label: 'Timeline' }, { key: 'parties', label: 'Parties' }]} activeTab={dispTab} onChange={setDispTab} />
+            {dispTab === 'details' && (
+              <div className="card"><div className="card-body">
+                <div className="detail-grid" style={{ gap: 'var(--space-3)' }}>
+                  <div className="detail-field"><div className="detail-label">Status</div><div className="detail-value"><StatusBadge status={selectedDispJob.status} /></div></div>
+                  <div className="detail-field"><div className="detail-label">Type</div><div className="detail-value" style={{ textTransform: 'capitalize' }}>{selectedDispJob.type?.replace('-', ' ')}</div></div>
+                  <div className="detail-field"><div className="detail-label">Budget</div><div className="detail-value">{formatCurrency(selectedDispJob.budget)}</div></div>
+                  <div className="detail-field"><div className="detail-label">Client</div><div className="detail-value">{selectedDispJob.clientInfo?.name || 'Unknown'}</div></div>
+                  <div className="detail-field"><div className="detail-label">Talent</div><div className="detail-value">{selectedDispJob.talent?.talentInfo?.name || 'N/A'}</div></div>
+                  <div className="detail-field"><div className="detail-label">Location</div><div className="detail-value">{selectedDispJob.location || 'N/A'}</div></div>
+                  <div className="detail-field"><div className="detail-label">Created</div><div className="detail-value">{formatDateTime(selectedDispJob.createdAt)}</div></div>
+                  <div className="detail-field"><div className="detail-label">Disputed</div><div className="detail-value">{formatDateTime(selectedDispJob.updatedAt)}</div></div>
+                </div>
+              </div></div>
+            )}
+            {dispTab === 'proof' && (
+              <div className="card"><div className="card-header"><h3>Proof of Completion</h3>{selectedDispJob.talent?.talentInfo?.name && <span style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Submitted by {selectedDispJob.talent.talentInfo.name}</span>}</div><div className="card-body">
+                {getProofFiles(selectedDispJob).length > 0 ? (<div><EvidenceGallery items={getProofFiles(selectedDispJob)} /></div>) : (<div className="empty-state" style={{ padding: '2rem' }}><FileText size={36} /><div className="empty-state-text">No proof submitted</div></div>)}
+              </div></div>
+            )}
+            {dispTab === 'timeline' && (<div className="card"><div className="card-header"><h3>Job Timeline</h3></div><div className="card-body"><CaseTimeline entries={buildDispTimeline(selectedDispJob)} /></div></div>)}
+            {dispTab === 'parties' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+                <div className="card"><div className="card-header"><h3><User size={14} /> Client</h3><button className="btn btn-ghost btn-sm" onClick={() => navigate(`/users/${selectedDispJob.clientId}`)}><ExternalLink size={13} /> Profile</button></div><div className="card-body"><div className="detail-grid" style={{ gap: 'var(--space-2)' }}>
+                  <div className="detail-field"><div className="detail-label">Name</div><div className="detail-value">{selectedDispJob.clientInfo?.name || 'Unknown'}</div></div>
+                  <div className="detail-field"><div className="detail-label">Email</div><div className="detail-value">{selectedDispJob.clientInfo?.email || 'N/A'}</div></div>
+                  <div className="detail-field"><div className="detail-label">Phone</div><div className="detail-value">{selectedDispJob.clientInfo?.phone || 'N/A'}</div></div>
+                  <div className="detail-field"><div className="detail-label">Location</div><div className="detail-value">{selectedDispJob.clientInfo?.location || 'N/A'}</div></div>
+                </div></div></div>
+                <div className="card"><div className="card-header"><h3><Briefcase size={14} /> Talent</h3>{selectedDispJob.talent?.talentId && <button className="btn btn-ghost btn-sm" onClick={() => navigate(`/users/${selectedDispJob.talent.talentId}`)}><ExternalLink size={13} /> Profile</button>}</div><div className="card-body">
+                  {selectedDispJob.talent ? (<div className="detail-grid" style={{ gap: 'var(--space-2)' }}>
+                    <div className="detail-field"><div className="detail-label">Name</div><div className="detail-value">{selectedDispJob.talent.talentInfo?.name || 'Unknown'}</div></div>
+                    <div className="detail-field"><div className="detail-label">Email</div><div className="detail-value">{selectedDispJob.talent.talentInfo?.email || 'N/A'}</div></div>
+                    <div className="detail-field"><div className="detail-label">Bid</div><div className="detail-value">{formatCurrency(selectedDispJob.talent.amount)}</div></div>
+                  </div>) : (<div className="empty-state" style={{ padding: '1rem' }}><div className="empty-state-text">No talent assigned</div></div>)}
+                </div></div>
+              </div>
+            )}
+          </div>
+        )}
+      </DetailPanel>
+
+      {dispAction && (
+        <div className="modal-overlay" onClick={() => { if (!dispProcessing) { setDispAction(null); setDispNote(''); } }}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 500 }}>
+            <div className="modal-header">
+              <h3>{dispAction.action === 'approve' ? 'Approve & Release Payment' : 'Reject & Investigate'}</h3>
+              <button className="modal-close" onClick={() => { if (!dispProcessing) { setDispAction(null); setDispNote(''); } }} disabled={dispProcessing}>
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+              </button>
+            </div>
+            <div className="modal-body">
+              {dispAction.action === 'approve' ? (
+                <div style={{ padding: '0.75rem', background: 'var(--color-success-subtle, #dcfce7)', borderRadius: 'var(--radius-md)', marginBottom: '1rem', border: '1px solid var(--color-success)', color: 'var(--color-success)', fontSize: 13, lineHeight: 1.5 }}>
+                  <CheckCircle size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                  <strong>Approve this completion?</strong><br />Payment of {formatCurrency(dispAction.job.budget)} will be released.
+                </div>
+              ) : (
+                <div style={{ padding: '0.75rem', background: 'var(--color-error-subtle, #fee2e2)', borderRadius: 'var(--radius-md)', marginBottom: '1rem', border: '1px solid var(--color-error)', color: 'var(--color-error)', fontSize: 13, lineHeight: 1.5 }}>
+                  <XCircle size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                  <strong>Reject this completion?</strong><br />The job will be flagged for investigation.
+                </div>
+              )}
+              <div className="form-group">
+                <label className="form-label">Admin Note <span style={{ color: 'var(--color-error)' }}>*</span></label>
+                <textarea className="form-textarea" rows={4} placeholder={dispAction.action === 'approve' ? 'Explain why...' : 'Describe the issue...'} value={dispNote} onChange={(e) => setDispNote(e.target.value)} style={{ width: '100%' }} disabled={dispProcessing} autoFocus />
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-outline" onClick={() => { setDispAction(null); setDispNote(''); }} disabled={dispProcessing}>Cancel</button>
+              <button className={`btn ${dispAction.action === 'approve' ? 'btn-success' : 'btn-danger'}`} onClick={handleResolveDisp} disabled={!dispNote.trim() || dispProcessing}>
+                {dispProcessing ? 'Processing...' : dispAction.action === 'approve' ? (<><CheckCircle size={15} /> Approve & Release</>) : (<><XCircle size={15} /> Reject & Investigate</>)}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
+  );
 
   const renderModeration = () => (
     <>
@@ -452,6 +781,8 @@ export default function Oversight() {
             </div>
           </div>
         )}
+        {tab === 'escalated-jobs' && renderEscalatedJobs()}
+        {tab === 'disputed-completions' && renderDisputedCompletions()}
         {tab === 'escalations' && (
           <>
             <div className="card mb-4">
