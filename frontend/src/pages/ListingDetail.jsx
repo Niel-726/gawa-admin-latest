@@ -24,7 +24,10 @@ export default function ListingDetail() {
     defaultValue: null,
     transform: (r) => r?.data ?? r,
   });
-  const { data: rentals } = useApiData(() => rentalsApi.list({ listingId: id, limit: 50 }), [id]);
+  const { data: rentals } = useApiData(() => rentalsApi.list({ listingId: id, limit: 50 }), [id], {
+    defaultValue: [],
+    transform: (r) => r?.data ?? r ?? [],
+  });
 
   if (loading) {
     return (

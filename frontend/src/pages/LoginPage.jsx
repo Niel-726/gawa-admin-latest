@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 export default function LoginPage() {
+  const navigate = useNavigate();
   const { login } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -15,7 +16,9 @@ export default function LoginPage() {
     setLoading(true);
     try {
       const success = await login(email, password);
-      if (!success) {
+      if (success) {
+        navigate('/', { replace: true });
+      } else {
         setError('Invalid email or password');
       }
     } catch {
@@ -68,10 +71,6 @@ export default function LoginPage() {
           </button>
         </form>
         <div className="login-footer">
-          <div className="login-credential-hint">
-            <div><strong>Admin:</strong> miguel.santos@gawa.ph / admin123</div>
-            <div><strong>Support:</strong> angela.cruz@gawa.ph / support123</div>
-          </div>
         </div>
       </div>
     </div>

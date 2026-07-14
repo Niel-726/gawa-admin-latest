@@ -2,7 +2,7 @@ const supabase = require('../db/supabase');
 
 async function listNotifications(req, res) {
   const { limit = 50, unread } = req.query;
-  let query = supabase.from('notifications').select('*', { count: 'exact' });
+  let query = supabase.from('notifications').select('*', { count: 'exact' }).eq('user_id', req.user.id);
   if (unread === 'true') query = query.eq('read', false);
   query = query.order('created_at', { ascending: false }).limit(Math.min(+limit, 100));
 
@@ -25,7 +25,7 @@ async function listNotifications(req, res) {
 }
 
 async function createNotification(req, res) {
-  const { type, title, description, link } = req.body;
+  const { type, title, description, link, userId } = req.body;
   if (!type || !title) return res.status(400).json({ error: 'Type and title are required' });
 
   const actorName = req.user?.name || 'System';
@@ -33,6 +33,7 @@ async function createNotification(req, res) {
   const { data, error } = await supabase
     .from('notifications')
     .insert({
+      user_id: userId || req.user.id,
       type,
       title,
       description: description || null,
@@ -75,6 +76,7 @@ async function markAllRead(req, res) {
   const { error } = await supabase
     .from('notifications')
     .update({ read: true })
+    .eq('user_id', req.user.id)
     .eq('read', false);
 
   if (error) return res.status(500).json({ error: error.message });

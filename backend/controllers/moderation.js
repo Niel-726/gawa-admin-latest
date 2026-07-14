@@ -2,16 +2,20 @@ const supabase = require('../db/supabase');
 const { toCamelCase } = require('../utilities/helpers');
 
 async function listFlaggedContent(req, res) {
-  const { type, status } = req.query;
-  let query = supabase.from('reports').select('*');
+  const { page = 1, limit = 20, type, status } = req.query;
+  const offset = (Math.max(1, +page) - 1) * +limit;
+  let query = supabase.from('reports').select('*', { count: 'exact' });
   if (type) query = query.eq('type', type);
   if (status) query = query.eq('status', status);
   else query = query.in('status', ['pending', 'under-review']);
-  query = query.order('created_at', { ascending: false });
+  query = query.order('created_at', { ascending: false }).range(offset, offset + +limit - 1);
 
-  const { data, error } = await query;
+  const { data, error, count } = await query;
   if (error) return res.status(500).json({ error: error.message });
-  res.json({ data: data.map(toCamelCase) });
+  res.json({
+    data: data.map(toCamelCase),
+    pagination: { total: count, page: +page, limit: +limit, totalPages: Math.ceil(count / +limit) },
+  });
 }
 
 async function moderateContent(req, res) {

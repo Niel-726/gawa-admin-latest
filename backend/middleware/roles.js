@@ -29,10 +29,10 @@ function authorize(...allowedRoles) {
     if (!req.user) {
       return res.status(401).json({ error: 'Authentication required' });
     }
-    // Check exact role match first, then fall back to hierarchy
-    if (!allowedRoles.includes(req.user.role)) {
-      // Allow if user has a role that is at least as high as any allowed role
-      const hasSufficientRole = allowedRoles.some(allowed => hasMinRole(req.user.role, allowed));
+    // Check roles from user_roles table (plural array) first, then fall back to profiles.role (singular)
+    const userRoles = req.user.roles?.length ? req.user.roles : [req.user.role].filter(Boolean);
+    if (!userRoles.some(r => allowedRoles.includes(r))) {
+      const hasSufficientRole = userRoles.some(r => allowedRoles.some(allowed => hasMinRole(r, allowed)));
       if (!hasSufficientRole) {
         return res.status(403).json({ error: 'Insufficient permissions' });
       }
@@ -43,7 +43,8 @@ function authorize(...allowedRoles) {
 
 function restrictSupportActions(action) {
   return (req, res, next) => {
-    if (req.user?.role === ROLES.CUSTOMER_SUPPORT && SUPPORT_RESTRICTED_ACTIONS.includes(action)) {
+    const userRoles = req.user?.roles?.length ? req.user.roles : [req.user?.role].filter(Boolean);
+    if (userRoles.includes(ROLES.CUSTOMER_SUPPORT) && SUPPORT_RESTRICTED_ACTIONS.includes(action)) {
       return res.status(403).json({ error: 'Customer support cannot perform this action' });
     }
     next();

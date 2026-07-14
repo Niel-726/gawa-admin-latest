@@ -32,6 +32,15 @@ router.use('/completions', require('./completions'));
 // Task routes are mounted under jobs (must be BEFORE the generic /jobs/:id route)
 router.use('/jobs/:jobId/tasks', require('./tasks'));
 
+// Schema-aligned routes (migration 003 — new tables)
+router.use('/roles', require('./roles'));
+router.use('/skills', require('./skills'));
+router.use('/assessments-tests', require('./assessmentsTests'));
+router.use('/wallets', require('./wallets'));
+
+// Schema cleanup routes (migration 004 — merged tables)
+router.use('/role-profiles', require('./roleProfiles'));
+
 router.get('/health', (req, res) => {
   res.json({ status: 'ok', service: 'GAWA Admin API', version: '1.0.0', timestamp: new Date().toISOString() });
 });

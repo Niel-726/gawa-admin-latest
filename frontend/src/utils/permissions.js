@@ -82,7 +82,15 @@ export function hasPermission(userRole, permission) {
   return !!perm[userRole];
 }
 
-export function usePermissions(userRole) {
+export function getEffectiveRole(user) {
+  if (user?.role) return user.role;
+  if (user?.roles?.length) return user.roles[0];
+  return null;
+}
+
+export function usePermissions(user) {
+  // Accept both legacy user?.role (string) and full user object
+  const userRole = typeof user === 'string' ? user : getEffectiveRole(user);
   function can(permission) { return hasPermission(userRole, permission); }
   return { can, isAdmin: userRole === ROLES.ADMIN, isSupport: userRole === ROLES.CUSTOMER_SUPPORT };
 }

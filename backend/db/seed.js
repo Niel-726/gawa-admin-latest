@@ -20,6 +20,17 @@ async function seed() {
   console.log('=== Seeding GAWA Admin Database ===\n');
   console.log(`Supabase URL: ${config.supabaseUrl}`);
 
+  const skillNameToId = {};
+  async function assignEntitySkills(entityId, entityType, skillNames) {
+    if (!skillNames || skillNames.length === 0) return;
+    const inserts = skillNames
+      .filter(name => skillNameToId[name])
+      .map(name => ({ entity_id: entityId, entity_type: entityType, skill_id: skillNameToId[name] }));
+    if (inserts.length > 0) {
+      await supabase.from('entity_skills').upsert(inserts, { onConflict: 'entity_id,entity_type,skill_id', ignoreDuplicates: true });
+    }
+  }
+
   // NOTE: admin and customer_support are seeded for auth only.
   // Dashboard stats must filter: WHERE role NOT IN ('admin', 'customer_support')
 
@@ -208,10 +219,11 @@ async function seed() {
       console.error(`  ✗ No profile row for ${p.email} — auth user may not exist`);
       continue;
     }
+    const { skills: _unused, ...profileData } = p;
     const { error } = await supabase
       .from('profiles')
       .update({
-        ...toSnakeCase(p),
+        ...toSnakeCase(profileData),
         updated_at: '2024-01-01T00:00:00Z',
       })
       .eq('id', existing.id);
@@ -288,13 +300,8 @@ async function seed() {
   function catId(name) { return catMap[name].id; }
 
   // -----------------------------------------------------------------------
-  // 4. Seed jobs (12 total: 6 task-based, 6 contractor-based)
+  // 4. Seed jobs (12 total: 6 task-based, 6 contractor-based) — data only
   // -----------------------------------------------------------------------
-  console.log('\n--- Seeding Jobs ---');
-
-  // Clients: juan.delacruz, rosa.santos, miguel.torres, lucia.garcia (verified)
-  // Gloria (usr-004, unverified) has NO jobs
-  // Each job uses a displayId like 'TJ-1' or 'CJ-1'
 
   const jobs = [
     // === TASK-BASED JOBS (TJ) ===
@@ -325,9 +332,41 @@ async function seed() {
     // CJ-6: lucia.garcia posts Masonry → open, 0 proposals (roberto.lim not eligible)
     { displayId: 'CJ-6', title: 'Perimeter Wall Construction', type: 'contractor-based', description: 'Construct 150-meter perimeter wall for commercial property', status: 'active', clientEmail: 'lucia.garcia@email.com', budget: 150000, location: 'Bocaue, Bulacan', category: 'Masonry', skills: ['Masonry'], deadline: '2025-10-15T17:00:00Z', proposalCount: 0, flags: 0, createdAt: '2025-07-01T08:00:00Z' },     ];
 
+  // -----------------------------------------------------------------------
+  // 3c. Seed skills — populate vocabulary from profiles & jobs
+  // -----------------------------------------------------------------------
+  console.log('\n--- Seeding Skills ---');
+
+  const allSkillNames = new Set();
+  for (const p of profiles) {
+    if (p.skills) p.skills.forEach(s => allSkillNames.add(s));
+  }
+  for (const j of jobs) {
+    if (j.skills) j.skills.forEach(s => allSkillNames.add(s));
+  }
+
+  for (const name of allSkillNames) {
+    const { data } = await supabase
+      .from('skills')
+      .upsert({ skill_name: name }, { onConflict: 'skill_name', ignoreDuplicates: true })
+      .select('skill_id, skill_name')
+      .maybeSingle();
+    if (data) skillNameToId[data.skill_name] = data.skill_id;
+  }
+  console.log(`  ✓ Seeded ${skillNameToId.size} skills`);
+
+  // Assign skills to profiles (entity_skills)
+  for (const p of profiles) {
+    const existing = profileByEmail[p.email];
+    if (existing && p.skills) {
+      await assignEntitySkills(existing.id, 'profile', p.skills);
+    }
+  }
+
   const jobIds = {};
   const jobDisplayIdMap = {};
   for (const j of jobs) {
+    const { skills: jSkills, ...jobData } = j;
     const { data, error } = await supabase
       .from('jobs')
       .insert({
@@ -340,7 +379,6 @@ async function seed() {
         budget: j.budget,
         location: j.location,
         category_id: catId(j.category),
-        skills: j.skills,
         deadline: j.deadline,
         proposal_count: j.proposalCount,
         flags: j.flags,
@@ -355,6 +393,7 @@ async function seed() {
     } else {
       jobIds[j.title] = data.id;
       jobDisplayIdMap[j.title] = j.displayId;
+      await assignEntitySkills(data.id, 'job', jSkills);
       console.log(`  ✓ Job: ${j.title} (${j.displayId})`);
     }
   }

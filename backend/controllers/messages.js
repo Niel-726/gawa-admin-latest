@@ -20,8 +20,9 @@ async function enrichParticipants(participantRows) {
 }
 
 async function listConversations(req, res) {
-  const { userId } = req.query;
-  let query = supabase.from('conversations').select('*');
+  const { page = 1, limit = 20, userId } = req.query;
+  const offset = (Math.max(1, +page) - 1) * +limit;
+  let query = supabase.from('conversations').select('id, last_message, last_message_at, unread, created_at', { count: 'exact' });
 
   if (userId) {
     const { data: participations } = await supabase
@@ -30,18 +31,18 @@ async function listConversations(req, res) {
       .eq('user_id', userId);
 
     if (!participations || participations.length === 0) {
-      return res.json({ data: [] });
+      return res.json({ data: [], pagination: { total: 0, page: +page, limit: +limit, totalPages: 0 } });
     }
 
     const convIds = participations.map(p => p.conversation_id);
     query = query.in('id', convIds);
   }
 
-  const { data, error } = await query.order('last_message_at', { ascending: false });
+  const { data, error, count } = await query.order('last_message_at', { ascending: false }).range(offset, offset + +limit - 1);
   if (error) return res.status(500).json({ error: error.message });
 
   if (!data || data.length === 0) {
-    return res.json({ data: [] });
+    return res.json({ data: [], pagination: { total: 0, page: +page, limit: +limit, totalPages: 0 } });
   }
 
   // Batch-load all participants for all conversations in a single query
@@ -83,21 +84,34 @@ async function listConversations(req, res) {
     };
   });
 
-  res.json({ data: enriched });
+  res.json({
+    data: enriched,
+    pagination: { total: count, page: +page, limit: +limit, totalPages: Math.ceil(count / +limit) },
+  });
 }
 
 async function getConversation(req, res) {
   const { data: conv, error: convErr } = await supabase
     .from('conversations')
-    .select('*')
+    .select('id, last_message, last_message_at, unread, created_at')
     .eq('id', req.params.id)
     .single();
 
   if (convErr || !conv) return res.status(404).json({ error: 'Conversation not found' });
 
+  // Verify requesting user is a participant
+  const { data: participant } = await supabase
+    .from('conversation_participants')
+    .select('user_id')
+    .eq('conversation_id', req.params.id)
+    .eq('user_id', req.user.id)
+    .maybeSingle();
+
+  if (!participant) return res.status(403).json({ error: 'You are not a participant in this conversation' });
+
   const { data: msgs } = await supabase
     .from('messages')
-    .select('*')
+    .select('id, conversation_id, sender_id, text, created_at')
     .eq('conversation_id', req.params.id)
     .order('created_at', { ascending: true });
 
@@ -134,11 +148,21 @@ async function sendMessage(req, res) {
   const { conversationId, text } = req.body;
   const { data: conv, error: convErr } = await supabase
     .from('conversations')
-    .select('*')
+    .select('id, last_message, last_message_at, unread, created_at')
     .eq('id', conversationId)
     .single();
 
   if (convErr || !conv) return res.status(404).json({ error: 'Conversation not found' });
+
+  // Verify requesting user is a participant
+  const { data: participant } = await supabase
+    .from('conversation_participants')
+    .select('user_id')
+    .eq('conversation_id', conversationId)
+    .eq('user_id', req.user.id)
+    .maybeSingle();
+
+  if (!participant) return res.status(403).json({ error: 'You are not a participant in this conversation' });
 
   const { data: msg, error: msgErr } = await supabase
     .from('messages')

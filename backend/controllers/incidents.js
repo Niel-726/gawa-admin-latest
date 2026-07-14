@@ -2,29 +2,33 @@ const supabase = require('../db/supabase');
 const { toCamelCase } = require('../utilities/helpers');
 
 async function listIncidents(req, res) {
-  const { agentId, module, action, startDate, endDate } = req.query;
-  let query = supabase.from('incident_logs').select('*');
+  const { page = 1, limit = 20, agentId, module, action, startDate, endDate } = req.query;
+  const offset = (Math.max(1, +page) - 1) * +limit;
+  let query = supabase.from('incident_logs').select('id, agent_id, agent_name, action, module, description, target_id, target_type, ip_address, created_at', { count: 'exact' });
   if (agentId) query = query.eq('agent_id', agentId);
   if (module) query = query.eq('module', module);
   if (action) query = query.eq('action', action);
   if (startDate) query = query.gte('created_at', startDate);
   if (endDate) query = query.lte('created_at', endDate);
-  query = query.order('created_at', { ascending: false });
+  query = query.order('created_at', { ascending: false }).range(offset, offset + +limit - 1);
 
-  const { data, error } = await query;
+  const { data, error, count } = await query;
   if (error) return res.status(500).json({ error: error.message });
-  res.json({ data: data.map(toCamelCase) });
+  res.json({
+    data: data.map(toCamelCase),
+    pagination: { total: count, page: +page, limit: +limit, totalPages: Math.ceil(count / +limit) },
+  });
 }
 
 async function exportIncidents(req, res) {
-  const { agentId, module, action, startDate, endDate } = req.query;
-  let query = supabase.from('incident_logs').select('*');
+  const { agentId, module, action, startDate, endDate, limit = 5000 } = req.query;
+  let query = supabase.from('incident_logs').select('id, agent_id, agent_name, action, module, description, created_at');
   if (agentId) query = query.eq('agent_id', agentId);
   if (module) query = query.eq('module', module);
   if (action) query = query.eq('action', action);
   if (startDate) query = query.gte('created_at', startDate);
   if (endDate) query = query.lte('created_at', endDate);
-  query = query.order('created_at', { ascending: false });
+  query = query.order('created_at', { ascending: false }).limit(Math.min(+limit, 10000));
 
   const { data, error } = await query;
   if (error) return res.status(500).json({ error: error.message });

@@ -69,12 +69,12 @@ async function updateUserIncident(req, res) {
 }
 
 async function exportUserIncidents(req, res) {
-  const { status, type, severity } = req.query;
-  let query = supabase.from('user_incidents').select('*');
+  const { status, type, severity, limit = 5000 } = req.query;
+  let query = supabase.from('user_incidents').select('id, type, severity, status, module, title, reporter, respondent_name, resolution, created_at');
   if (status) query = query.eq('status', status);
   if (type) query = query.eq('type', type);
   if (severity) query = query.eq('severity', severity);
-  query = query.order('created_at', { ascending: false });
+  query = query.order('created_at', { ascending: false }).limit(Math.min(+limit, 10000));
 
   const { data, error } = await query;
   if (error) return res.status(500).json({ error: error.message });

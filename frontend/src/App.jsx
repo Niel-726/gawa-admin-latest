@@ -32,7 +32,7 @@ const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
 
 function ProtectedRoute({ children, requiredPermission }) {
   const { user } = useAuth();
-  const { can } = usePermissions(user?.role);
+  const { can } = usePermissions(user);
   if (!user) return <Navigate to="/" />;
   if (requiredPermission && !can(requiredPermission)) {
     return <Navigate to="/" />;
@@ -42,7 +42,7 @@ function ProtectedRoute({ children, requiredPermission }) {
 
 export default function App() {
   const { user, isAuthenticated } = useAuth();
-  const { can } = usePermissions(user?.role);
+  const { can } = usePermissions(user);
 
   if (!isAuthenticated) {
     return (

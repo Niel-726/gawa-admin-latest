@@ -130,15 +130,19 @@ async function deductPoints(req, res) {
 }
 
 async function listPointsTransactions(req, res) {
-  const { userId, type } = req.query;
-  let query = supabase.from('galaw_points_transactions').select('*');
+  const { page = 1, limit = 20, userId, type } = req.query;
+  const offset = (Math.max(1, +page) - 1) * +limit;
+  let query = supabase.from('galaw_points_transactions').select('*', { count: 'exact' });
   if (userId) query = query.eq('user_id', userId);
   if (type) query = query.eq('type', type);
-  query = query.order('created_at', { ascending: false });
+  query = query.order('created_at', { ascending: false }).range(offset, offset + +limit - 1);
 
-  const { data, error } = await query;
+  const { data, error, count } = await query;
   if (error) return res.status(500).json({ error: error.message });
-  res.json({ data });
+  res.json({
+    data,
+    pagination: { total: count, page: +page, limit: +limit, totalPages: Math.ceil(count / +limit) },
+  });
 }
 
 module.exports = { listPacks, createPack, updatePack, deletePack, issuePoints, deductPoints, listPointsTransactions };

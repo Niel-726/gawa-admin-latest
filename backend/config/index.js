@@ -1,7 +1,8 @@
 const dotenv = require('dotenv');
 dotenv.config();
 
-// Validate required environment variables on startup
+const nodeEnv = process.env.NODE_ENV || 'development';
+const isProduction = nodeEnv === 'production';
 const requiredEnvVars = [
   ['JWT_SECRET', 'JWT_SECRET is required. Generate one with: node -e "console.log(require(\'crypto\').randomBytes(64).toString(\'hex\'))"'],
   ['SUPABASE_URL', 'SUPABASE_URL is required'],
@@ -10,7 +11,7 @@ const requiredEnvVars = [
 ];
 
 for (const [key, message] of requiredEnvVars) {
-  if (!process.env[key]) {
+  if (!process.env[key] && isProduction) {
     console.error(`[Config] Missing required environment variable: ${message}`);
     process.exit(1);
   }
@@ -18,7 +19,7 @@ for (const [key, message] of requiredEnvVars) {
 
 const config = {
   port: process.env.PORT || 4000,
-  nodeEnv: process.env.NODE_ENV || 'development',
+  nodeEnv,
   jwtSecret: process.env.JWT_SECRET,
   jwtExpiry: process.env.JWT_EXPIRY || '24h',
   corsOrigins: process.env.CORS_ORIGINS || 'http://localhost:3000',

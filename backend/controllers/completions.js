@@ -91,8 +91,12 @@ async function confirmCompletion(req, res) {
     })
     .eq('id', req.params.id);
 
-  await releasePayment(job, proposal, req.user);
-  await completeJob(job, proposal);
+  try {
+    await releasePayment(job, proposal, req.user);
+    await completeJob(job, proposal);
+  } catch (err) {
+    return res.status(500).json({ error: 'Payment processing failed: ' + err.message });
+  }
 
   await createAuditLog({
     agentId: req.user.id,
@@ -246,8 +250,12 @@ async function resolveDispute(req, res) {
     .maybeSingle();
 
   if (action === 'approve') {
-    await releasePayment(job, proposal, req.user);
-    await completeJob(job, proposal);
+    try {
+      await releasePayment(job, proposal, req.user);
+      await completeJob(job, proposal);
+    } catch (err) {
+      return res.status(500).json({ error: 'Payment processing failed: ' + err.message });
+    }
 
     await createAuditLog({
       agentId: req.user.id,

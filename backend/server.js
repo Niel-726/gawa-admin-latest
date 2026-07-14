@@ -108,19 +108,59 @@ async function autoProcessExpiredReviews() {
   }
 }
 
-// Start server
-app.listen(config.port, () => {
-  console.log(`\n  GAWA Admin API Server`);
-  console.log(`  ${'='.repeat(30)}`);
-  console.log(`  Environment: ${config.nodeEnv}`);
-  console.log(`  Port:        ${config.port}`);
-  console.log(`  API Base:    http://localhost:${config.port}/api`);
-  console.log(`  ${'='.repeat(30)}\n`);
+function scheduleAutoProcessExpiredReviews({ startupDelayMs = 30_000, intervalMs = 5 * 60 * 1000, onTick = autoProcessExpiredReviews } = {}) {
+  if (process.env.DISABLE_AUTO_REVIEWS === 'true') {
+    console.log('  Auto-complete: disabled by environment');
+    return null;
+  }
 
-  // Start auto-completion checker
-  autoProcessExpiredReviews();
-  setInterval(autoProcessExpiredReviews, 5 * 60 * 1000);
-  console.log(`  Auto-complete: running every 5 minutes`);
-});
+  setTimeout(() => {
+    onTick();
+    setInterval(() => {
+      onTick();
+    }, intervalMs);
+  }, startupDelayMs);
 
-module.exports = app;
+  return { startupDelayMs, intervalMs };
+}
+
+function startServer(port = Number(config.port) || 4000, attempt = 0, maxAttempts = 10) {
+  const candidatePort = port + attempt;
+  const server = app.listen(candidatePort, () => {
+    const actualPort = server.address().port;
+    console.log(`\n  GAWA Admin API Server`);
+    console.log(`  ${'='.repeat(30)}`);
+    console.log(`  Environment: ${config.nodeEnv}`);
+    console.log(`  Port:        ${actualPort}`);
+    console.log(`  API Base:    http://localhost:${actualPort}/api`);
+    console.log(`  ${'='.repeat(30)}\n`);
+
+    scheduleAutoProcessExpiredReviews();
+    console.log(`  Auto-complete: starting after a 30s warm-up and then running every 5 minutes`);
+  });
+
+  server.on('error', (error) => {
+    if (error.code === 'EADDRINUSE') {
+      server.close(() => {});
+
+      if (attempt < maxAttempts) {
+        const nextPort = candidatePort + 1;
+        console.warn(`Port ${candidatePort} is busy, trying ${nextPort} instead.`);
+        return startServer(port, attempt + 1, maxAttempts);
+      }
+
+      console.error(`Unable to find a free port after ${maxAttempts + 1} attempts.`);
+      process.exit(1);
+    }
+
+    throw error;
+  });
+
+  return server;
+}
+
+if (require.main === module) {
+  startServer();
+}
+
+module.exports = { app, startServer, scheduleAutoProcessExpiredReviews };

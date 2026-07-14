@@ -28,16 +28,20 @@ async function enrichAssessments(assessments) {
 }
 
 async function listAssessments(req, res) {
-  const { userId, categoryId, status } = req.query;
-  let query = supabase.from('assessments').select('*');
+  const { page = 1, limit = 20, userId, categoryId, status } = req.query;
+  const offset = (Math.max(1, +page) - 1) * +limit;
+  let query = supabase.from('assessments').select('*', { count: 'exact' });
   if (userId) query = query.eq('user_id', userId);
   if (categoryId) query = query.eq('category_id', categoryId);
   if (status) query = query.eq('status', status);
-  query = query.order('started_at', { ascending: false });
+  query = query.order('started_at', { ascending: false }).range(offset, offset + +limit - 1);
 
-  const { data, error } = await query;
+  const { data, error, count } = await query;
   if (error) return res.status(500).json({ error: error.message });
-  res.json({ data: await enrichAssessments(data || []) });
+  res.json({
+    data: await enrichAssessments(data || []),
+    pagination: { total: count, page: +page, limit: +limit, totalPages: Math.ceil(count / +limit) },
+  });
 }
 
 async function getAssessmentById(req, res) {
@@ -55,7 +59,7 @@ async function getAssessmentById(req, res) {
 async function getResponsesByAssessment(req, res) {
   const { data, error } = await supabase
     .from('assessment_responses')
-    .select('*')
+    .select('id, assessment_id, question_id, answer, score, feedback, created_at')
     .eq('assessment_id', req.params.id);
 
   if (error) return res.status(500).json({ error: error.message });
@@ -78,12 +82,14 @@ async function createAssessment(req, res) {
 }
 
 async function updateAssessment(req, res) {
-  const { status, score, totalPoints, completedAt } = req.body;
+  const { status, score, totalPoints, completedAt, isPassed, lastTakenAt } = req.body;
   const updates = {};
   if (status) updates.status = status;
   if (score !== undefined) updates.score = score;
   if (totalPoints !== undefined) updates.total_points = totalPoints;
   if (completedAt) updates.completed_at = completedAt;
+  if (isPassed !== undefined) updates.is_passed = isPassed;
+  if (lastTakenAt) updates.last_taken_at = lastTakenAt;
 
   const { data, error } = await supabase
     .from('assessments')

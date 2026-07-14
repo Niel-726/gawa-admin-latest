@@ -22,3 +22,4 @@ export * as tasks from './tasks';
 export * as notes from './notes';
 export * as entityNotes from './entityNotes';
 export * as escalatedJobs from './escalatedJobs';
+export * as entitySkills from './entitySkills';

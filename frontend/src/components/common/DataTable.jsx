@@ -24,20 +24,22 @@ export default function DataTable({
     }
   };
 
+  const safeData = Array.isArray(data) ? data : [];
+
   const sorted = useMemo(() => {
-    if (!sortKey) return data;
-    return [...data].sort((a, b) => {
+    if (!sortKey) return safeData;
+    return [...safeData].sort((a, b) => {
       const aVal = a[sortKey] ?? '';
       const bVal = b[sortKey] ?? '';
       const cmp = typeof aVal === 'string' ? aVal.localeCompare(bVal) : aVal - bVal;
       return sortDir === 'asc' ? cmp : -cmp;
     });
-  }, [data, sortKey, sortDir]);
+  }, [safeData, sortKey, sortDir]);
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const paged = sorted.slice((page - 1) * pageSize, page * pageSize);
 
-  if (!data || data.length === 0) {
+  if (safeData.length === 0) {
     return (
       <div className="data-table-empty">
         <div className="data-table-empty-icon"><Clipboard size={36} /></div>

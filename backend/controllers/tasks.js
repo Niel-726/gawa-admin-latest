@@ -13,10 +13,9 @@ async function listTasks(req, res) {
 }
 
 async function createTask(req, res) {
-  const { name, milestone } = req.body;
+  const { name, milestone, milestoneId } = req.body;
   if (!name) return res.status(400).json({ error: 'Task name is required' });
 
-  // Verify job exists
   const { data: job, error: jobErr } = await supabase
     .from('jobs')
     .select('id')
@@ -31,6 +30,7 @@ async function createTask(req, res) {
       job_id: req.params.jobId,
       name: name.trim(),
       milestone: milestone?.trim() || null,
+      milestone_id: milestoneId || null,
       status: 'pending',
     })
     .select()
@@ -41,8 +41,8 @@ async function createTask(req, res) {
 }
 
 async function updateTask(req, res) {
-  const { name, status, milestone } = req.body;
-  if (!name && !status && milestone === undefined) {
+  const { name, status, milestone, milestoneId } = req.body;
+  if (!name && !status && milestone === undefined && milestoneId === undefined) {
     return res.status(400).json({ error: 'At least one field to update is required' });
   }
 
@@ -50,6 +50,7 @@ async function updateTask(req, res) {
   if (name) updates.name = name.trim();
   if (status) updates.status = status;
   if (milestone !== undefined) updates.milestone = milestone?.trim() || null;
+  if (milestoneId !== undefined) updates.milestone_id = milestoneId;
 
   const { data, error } = await supabase
     .from('job_tasks')

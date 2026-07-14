@@ -178,6 +178,7 @@ export default function TrustLedger() {
             columns={columns}
             data={filtered}
             pageSize={10}
+            onRowClick={(row) => row.userId && navigate(`/users/${row.userId}`)}
             emptyMessage={loading ? 'Loading...' : 'No trust ledger entries found.'}
           />
         </div>

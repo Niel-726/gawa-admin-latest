@@ -1,12 +1,13 @@
 const supabase = require('../db/supabase');
 
 async function listCategories(req, res) {
-  const { isActive } = req.query;
-  let query = supabase.from('categories').select('*');
+  const { page = 1, limit = 20, isActive } = req.query;
+  const offset = (Math.max(1, +page) - 1) * +limit;
+  let query = supabase.from('categories').select('*', { count: 'exact' });
   if (isActive !== undefined) query = query.eq('is_active', isActive === 'true');
-  query = query.order('name', { ascending: true });
+  query = query.order('name', { ascending: true }).range(offset, offset + +limit - 1);
 
-  const { data, error } = await query;
+  const { data, error, count } = await query;
   if (error) return res.status(500).json({ error: error.message });
   res.json({
     data: data.map(c => ({
@@ -15,6 +16,7 @@ async function listCategories(req, res) {
       createdAt: c.created_at,
       updatedAt: c.updated_at,
     })),
+    pagination: { total: count, page: +page, limit: +limit, totalPages: Math.ceil(count / +limit) },
   });
 }
 

@@ -46,12 +46,12 @@ async function listEscalatedJobs(req, res) {
   const profileIds = [...new Set([...clientIds, ...talentIds])];
   const { data: profiles } = await supabase
     .from('profiles')
-    .select('id, name, email, phone, location, rating, skills, role')
+    .select('id, name, email, phone, location, rating, role')
     .in('id', profileIds);
 
   const profileMap = {};
   (profiles || []).forEach((p) => {
-    profileMap[p.id] = { name: p.name, email: p.email, phone: p.phone, location: p.location, rating: p.rating, skills: p.skills, role: p.role };
+    profileMap[p.id] = { name: p.name, email: p.email, phone: p.phone, location: p.location, rating: p.rating, role: p.role };
   });
 
   // Map proposals by job_id

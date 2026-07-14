@@ -4,7 +4,7 @@ async function listUsers(req, res) {
   const { page = 1, limit = 20, role, status, verified, search } = req.query;
   const offset = (Math.max(1, +page) - 1) * +limit;
 
-  let query = supabase.from('profiles').select('*', { count: 'exact' })
+  let query = supabase.from('profiles').select('id, name, email, role, status, verified, avatar_url, flags, suspended_until, suspension_reason, escalated_to_deletion, created_at, display_id, galaw_points', { count: 'exact' })
     .not('role', 'in', '("admin","customer_support")');
   if (role) query = query.eq('role', role);
   if (status) query = query.eq('status', status);
@@ -16,11 +16,37 @@ async function listUsers(req, res) {
     .range(offset, offset + +limit - 1);
 
   if (error) return res.status(500).json({ error: error.message });
+
+  const userIds = (data || []).map(u => u.id);
+  const rolesByUser = {};
+  const profilesByUser = {};
+
+  if (userIds.length > 0) {
+    const [rolesRes, profRes] = await Promise.all([
+      supabase.from('user_roles').select('user_id, roles(role_name)').in('user_id', userIds),
+      supabase.from('role_profiles').select('*').in('user_id', userIds),
+    ]);
+
+    (rolesRes.data || []).forEach(r => {
+      if (!rolesByUser[r.user_id]) rolesByUser[r.user_id] = [];
+      rolesByUser[r.user_id].push(r.roles?.role_name);
+    });
+    (profRes.data || []).forEach(p => {
+      if (!profilesByUser[p.user_id]) profilesByUser[p.user_id] = [];
+      profilesByUser[p.user_id].push(p);
+    });
+  }
+
+  const skillsMap = await fetchEntitySkills(userIds, 'profile');
+
   res.json({
     data: data.map(u => ({
       ...u,
       displayId: u.display_id,
       notes: [],
+      roles: rolesByUser[u.id] || [],
+      roleProfiles: profilesByUser[u.id] || [],
+      skills: skillsMap[u.id] || [],
       joinedAt: u.created_at,
       suspendedUntil: u.suspended_until,
       suspensionReason: u.suspension_reason,
@@ -32,22 +58,28 @@ async function listUsers(req, res) {
 async function getUserById(req, res) {
   const { data: user, error } = await supabase
     .from('profiles')
-    .select('*')
+    .select('id, name, email, role, status, verified, avatar_url, flags, suspended_until, suspension_reason, escalated_to_deletion, created_at, display_id, galaw_points')
     .eq('id', req.params.id)
     .single();
 
   if (error || !user) return res.status(404).json({ error: 'User not found' });
 
-  const { data: notes } = await supabase
-    .from('user_notes')
-    .select('*')
-    .eq('user_id', req.params.id);
+  const [notesRes, rolesRes, profileRes] = await Promise.all([
+    supabase.from('user_notes').select('*').eq('user_id', req.params.id),
+    supabase.from('user_roles').select('*, roles(role_name)').eq('user_id', req.params.id),
+    supabase.from('role_profiles').select('*').eq('user_id', req.params.id),
+  ]);
+
+  const skillsMap = await fetchEntitySkills([req.params.id], 'profile');
 
   res.json({
     data: {
       ...user,
       displayId: user.display_id,
-      notes: notes || [],
+      notes: notesRes.data || [],
+      roles: (rolesRes.data || []).map(r => ({ ...r, roleName: r.roles?.role_name })),
+      roleProfiles: (profileRes.data || []).map(r => ({ ...r })),
+      skills: skillsMap[req.params.id] || [],
       joinedAt: user.created_at,
       suspendedUntil: user.suspended_until,
       suspensionReason: user.suspension_reason,
@@ -304,9 +336,10 @@ async function inviteUser(req, res) {
 
   if (existing) return res.status(409).json({ error: 'User with this email already exists' });
 
+  const generatedPassword = crypto.randomUUID().slice(0, 12);
   const { data: authUser, error: authError } = await supabase.auth.admin.createUser({
     email,
-    password: crypto.randomUUID().slice(0, 12),
+    password: generatedPassword,
     email_confirm: true,
     user_metadata: { name, role },
   });
@@ -318,7 +351,23 @@ async function inviteUser(req, res) {
     .eq('id', authUser.user.id)
     .single();
 
-  res.status(201).json({ data: profile, message: 'User invited successfully' });
+  res.status(201).json({ data: { ...profile, generatedPassword }, message: 'User invited successfully' });
+}
+
+async function fetchEntitySkills(entityIds, entityType = 'profile') {
+  if (!entityIds || entityIds.length === 0) return {};
+  const { data } = await supabase
+    .from('entity_skills')
+    .select('entity_id, skills(skill_name)')
+    .eq('entity_type', entityType)
+    .in('entity_id', entityIds);
+
+  const map = {};
+  (data || []).forEach(es => {
+    if (!map[es.entity_id]) map[es.entity_id] = [];
+    if (es.skills?.skill_name) map[es.entity_id].push(es.skills.skill_name);
+  });
+  return map;
 }
 
 module.exports = {  listUsers, getUserById, updateUser, suspendUser, reinstateUser, deleteUser, inviteUser, flagUser,

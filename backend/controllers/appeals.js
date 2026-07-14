@@ -21,14 +21,18 @@ async function enrichAppeals(appeals) {
 }
 
 async function listAppeals(req, res) {
-  const { status } = req.query;
-  let query = supabase.from('appeals').select('*');
+  const { page = 1, limit = 20, status } = req.query;
+  const offset = (Math.max(1, +page) - 1) * +limit;
+  let query = supabase.from('appeals').select('*', { count: 'exact' });
   if (status) query = query.eq('status', status);
-  query = query.order('filed_at', { ascending: false });
+  query = query.order('filed_at', { ascending: false }).range(offset, offset + +limit - 1);
 
-  const { data, error } = await query;
+  const { data, error, count } = await query;
   if (error) return res.status(500).json({ error: error.message });
-  res.json({ data: await enrichAppeals(data || []) });
+  res.json({
+    data: await enrichAppeals(data || []),
+    pagination: { total: count, page: +page, limit: +limit, totalPages: Math.ceil(count / +limit) },
+  });
 }
 
 async function getAppealById(req, res) {

@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../utils/permissions';
 import { useApiData, useMutation } from '../utils/useApiData';
@@ -37,6 +38,7 @@ const modalStyles = {
 };
 
 export default function GalawPoints() {
+  const navigate = useNavigate();
   const { user: currentUser } = useAuth();
   const { can } = usePermissions(currentUser?.role);
   const [tab, setTab] = useState('packs');
@@ -418,7 +420,7 @@ export default function GalawPoints() {
         {tab === 'transactions' && (
           <div className="card">
             <div className="card-body" style={{ padding: 0 }}>
-              <DataTable columns={txnCols} data={transactions} pageSize={10} emptyMessage="No transactions found." />
+              <DataTable columns={txnCols} data={transactions} pageSize={10} onRowClick={(row) => row.userId && navigate(`/users/${row.userId}`)} emptyMessage="No transactions found." />
             </div>
           </div>
         )}

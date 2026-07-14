@@ -31,7 +31,7 @@ const navItems = [
 
 export default function Sidebar({ collapsed, onToggle, mobileOpen, onMobileClose }) {
   const { user, logout } = useAuth();
-  const { can, isSupport } = usePermissions(user?.role);
+  const { can, isSupport } = usePermissions(user);
   const { unreadCount } = useNotifications();
   const [showProfile, setShowProfile] = useState(false);
   const [showNotifications, setShowNotifications] = useState(false);

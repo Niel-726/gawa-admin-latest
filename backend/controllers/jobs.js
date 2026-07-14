@@ -5,25 +5,33 @@ async function enrichJobs(jobs) {
   if (!jobs || jobs.length === 0) return [];
   const userIds = new Set();
   const categoryIds = new Set();
+  const jobIds = jobs.map(j => j.id);
   jobs.forEach(j => {
     if (j.client_id) userIds.add(j.client_id);
     if (j.category_id) categoryIds.add(j.category_id);
   });
 
-  const [userRes, catRes] = await Promise.all([
+  const [userRes, catRes, skillsRes] = await Promise.all([
     userIds.size > 0 ? supabase.from('profiles').select('id, name').in('id', [...userIds]) : { data: [] },
     categoryIds.size > 0 ? supabase.from('categories').select('id, name').in('id', [...categoryIds]) : { data: [] },
+    jobIds.length > 0 ? supabase.from('entity_skills').select('entity_id, skills(skill_name)').eq('entity_type', 'job').in('entity_id', jobIds) : { data: [] },
   ]);
 
   const userMap = {};
   (userRes.data || []).forEach(u => { userMap[u.id] = u.name; });
   const catMap = {};
   (catRes.data || []).forEach(c => { catMap[c.id] = c.name; });
+  const skillsByJob = {};
+  (skillsRes.data || []).forEach(es => {
+    if (!skillsByJob[es.entity_id]) skillsByJob[es.entity_id] = [];
+    if (es.skills?.skill_name) skillsByJob[es.entity_id].push(es.skills.skill_name);
+  });
 
   return jobs.map(j => ({
     ...toCamelCase(j),
     clientName: userMap[j.client_id] || j.client_id,
     category: catMap[j.category_id] || j.category_id,
+    skills: skillsByJob[j.id] || [],
   }));
 }
 

@@ -5,25 +5,33 @@ async function enrichListings(listings) {
   if (!listings || listings.length === 0) return [];
   const userIds = new Set();
   const categoryIds = new Set();
+  const listingIds = listings.map(l => l.id);
   listings.forEach(l => {
     if (l.owner_id) userIds.add(l.owner_id);
     if (l.category_id) categoryIds.add(l.category_id);
   });
 
-  const [userRes, catRes] = await Promise.all([
+  const [userRes, catRes, skillsRes] = await Promise.all([
     userIds.size > 0 ? supabase.from('profiles').select('id, name').in('id', [...userIds]) : { data: [] },
     categoryIds.size > 0 ? supabase.from('categories').select('id, name').in('id', [...categoryIds]) : { data: [] },
+    listingIds.length > 0 ? supabase.from('entity_skills').select('entity_id, skills(skill_name)').eq('entity_type', 'listing').in('entity_id', listingIds) : { data: [] },
   ]);
 
   const userMap = {};
   (userRes.data || []).forEach(u => { userMap[u.id] = u.name; });
   const catMap = {};
   (catRes.data || []).forEach(c => { catMap[c.id] = c.name; });
+  const skillsByListing = {};
+  (skillsRes.data || []).forEach(es => {
+    if (!skillsByListing[es.entity_id]) skillsByListing[es.entity_id] = [];
+    if (es.skills?.skill_name) skillsByListing[es.entity_id].push(es.skills.skill_name);
+  });
 
   return listings.map(l => ({
     ...toCamelCase(l),
     ownerName: userMap[l.owner_id] || l.owner_id,
     category: catMap[l.category_id] || l.category_id,
+    skills: skillsByListing[l.id] || [],
   }));
 }
 

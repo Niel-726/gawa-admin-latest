@@ -86,7 +86,10 @@ async function requirePassedAssessment(req, res, next) {
  */
 async function submitAttempt(req, res) {
   // Support both URL patterns: /api/assessments/:id/submit and /api/assessment-attempts/submit
-  const userId = req.body.userId || req.user?.id;
+  if (!req.user?.id) {
+    return res.status(401).json({ error: 'Authentication required' });
+  }
+  const userId = req.user.id;
   const assessmentId = req.params?.id || req.body.assessmentId;
   const { score, totalPoints } = req.body;
 

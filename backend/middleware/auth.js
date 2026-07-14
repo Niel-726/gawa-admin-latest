@@ -17,16 +17,19 @@ async function authenticate(req, res, next) {
   }
 
   // Enrich with profile data (role, name, etc.) using service_role client (bypasses RLS)
-  const { data: profile } = await serviceClient
-    .from('profiles')
-    .select('*')
-    .eq('id', data.user.id)
-    .single();
+  const [profileRes, rolesRes] = await Promise.all([
+    serviceClient.from('profiles').select('*').eq('id', data.user.id).single(),
+    serviceClient.from('user_roles').select('role_id, roles(role_name)').eq('user_id', data.user.id),
+  ]);
+
+  const profile = profileRes.data || {};
+  const userRoles = (rolesRes.data || []).map(r => r.roles?.role_name).filter(Boolean);
 
   req.user = {
     id: data.user.id,
     email: data.user.email,
-    ...(profile || {}),
+    ...profile,
+    roles: userRoles,
   };
   next();
 }

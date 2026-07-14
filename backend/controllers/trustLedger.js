@@ -1,10 +1,9 @@
 const supabase = require('../db/supabase');
 
 async function getSummary(req, res) {
-  // Compute aggregate balances from the trust_ledger table
-  const { data: allEntries, error } = await supabase
+  const { data, error } = await supabase
     .from('trust_ledger')
-    .select('*');
+    .select('type, status, amount');
 
   if (error) return res.status(500).json({ error: error.message });
 
@@ -15,7 +14,7 @@ async function getSummary(req, res) {
   let totalPending = 0;
   let currentBalance = 0;
 
-  for (const entry of allEntries || []) {
+  for (const entry of data || []) {
     const amount = Number(entry.amount) || 0;
     if (entry.type === 'deposit' || entry.type === 'payment_in') {
       totalDeposits += amount;
@@ -30,7 +29,6 @@ async function getSummary(req, res) {
       currentBalance -= amount;
     }
 
-    // Track held/pending amounts
     if (entry.status === 'held') {
       totalHeld += Math.abs(amount);
     } else if (entry.status === 'pending') {
@@ -46,7 +44,7 @@ async function getSummary(req, res) {
       totalHeld: Math.round(totalHeld * 100) / 100,
       totalPending: Math.round(totalPending * 100) / 100,
       currentBalance: Math.round(currentBalance * 100) / 100,
-      totalEntries: allEntries?.length || 0,
+      totalEntries: data?.length || 0,
     },
   });
 }
