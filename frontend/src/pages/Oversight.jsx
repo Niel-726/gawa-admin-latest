@@ -3,15 +3,14 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
 import { usePermissions } from '../utils/permissions';
-import { useApiData } from '../utils/useApiData';
+import { useApiData, useMutation } from '../utils/useApiData';
 import { get, post } from '../api/client';
 import { list as listDisputes } from '../api/disputes';
 import { list as listReports } from '../api/reports';
 import { list as listAppeals } from '../api/appeals';
 import { list as listReviews } from '../api/reviews';
 import { list as listUserIncidents, updateStatus as updateIncidentStatus } from '../api/userIncidents';
-import { list as listEscalated } from '../api/escalatedJobs';
-import { listDisputed, resolveDispute as resolveCompletionDispute } from '../api/completions';
+import { listJobReviewQueue, resolveJobReviewItem } from '../api/jobReviewQueue';
 import { formatDate, formatDateTime, formatCurrency, timeAgo, getInitials } from '../utils/helpers';
 import Header from '../components/layout/Header';
 import Tabs from '../components/common/Tabs';
@@ -21,16 +20,16 @@ import StatusBadge from '../components/common/StatusBadge';
 import SeverityBadge from '../components/common/SeverityBadge';
 import DetailPanel from '../components/common/DetailPanel';
 import ConfirmModal from '../components/common/ConfirmModal';
-import ReviewWorkflow from '../components/common/ReviewWorkflow';
-import { Star, Skull, Clock, AlertTriangle } from 'lucide-react';
+import EvidenceGallery from '../components/common/EvidenceGallery';
+import CaseTimeline from '../components/common/CaseTimeline';
+import { ShieldAlert, CheckCircle, XCircle, User, Briefcase, ExternalLink, FileText, Star, Skull, Clock, AlertTriangle } from 'lucide-react';
 
 const oversightTabs = [
   { key: 'disputes', label: 'Disputes' },
   { key: 'moderation', label: 'Moderation' },
   { key: 'incidents', label: 'Incidents' },
   { key: 'appeals', label: 'Appeals' },
-  { key: 'escalated-jobs', label: 'Escalated Jobs' },
-  { key: 'disputed-completions', label: 'Disputed Completions' },
+  { key: 'job-review-queue', label: 'Job Review Queue' },
   { key: 'escalations', label: 'Account Escalations' },
 ];
 
@@ -143,6 +142,263 @@ const appealColumns = [
   { key: 'decision', label: 'Decision', render: (row) => row.decision ? <StatusBadge status={row.decision} /> : '-' },
 ];
 
+function JobReviewQueueTab() {
+  const navigate = useNavigate();
+  const { user: currentUser } = useAuth();
+  const { can } = usePermissions(currentUser?.role);
+  const { addNotification } = useNotifications();
+
+  const [search, setSearch] = useState('');
+  const [selected, setSelected] = useState(null);
+  const [tab, setTab] = useState('details');
+  const [action, setAction] = useState(null);
+  const [note, setNote] = useState('');
+  const [processing, setProcessing] = useState(false);
+
+  const { data: items, loading, refetch } = useApiData(() => listJobReviewQueue({ limit: 100 }), [], {
+    defaultValue: [],
+    transform: (r) => r?.data ?? r ?? [],
+  });
+
+  const [doResolve] = useMutation(resolveJobReviewItem);
+
+  const filtered = useMemo(() => {
+    if (!search) return items;
+    const q = search.toLowerCase();
+    return items.filter(
+      (j) =>
+        j.title?.toLowerCase().includes(q) ||
+        j.clientInfo?.name?.toLowerCase().includes(q) ||
+        j.talent?.talentInfo?.name?.toLowerCase().includes(q)
+    );
+  }, [search, items]);
+
+  const buildTimeline = (job) => {
+    const entries = [];
+    if (job.createdAt) {
+      entries.push({ date: job.createdAt, title: 'Job Posted', description: `Job "${job.title}" was created`, completed: true });
+    }
+    if (job.talent?.submittedAt) {
+      entries.push({ date: job.talent.submittedAt, title: 'Proposal Accepted', description: `${job.talent.talentInfo?.name} was hired`, completed: true });
+    }
+    if (job.talent?.completionStatus === 'completed' || job.talent?.proofFiles?.length > 0) {
+      entries.push({ date: job.updatedAt, title: 'Proof of Completion Submitted', description: 'Talent marked job as done and submitted proof', completed: true });
+    }
+    if (job._source === 'escalated') {
+      entries.push({ date: job.updatedAt, title: 'Escalated to Admin', description: 'Client did not respond within the review window — awaiting admin review', completed: false, actor: 'System' });
+    }
+    if (job._source === 'disputed') {
+      entries.push({ date: job.updatedAt, title: 'Disputed by Client', description: 'Client disputed the completion — awaiting admin review', completed: false, actor: 'Client' });
+    }
+    return entries;
+  };
+
+  const getProofFiles = (job) => job.talent?.proofFiles || [];
+
+  const handleResolve = async () => {
+    if (!action || !note.trim()) return;
+    setProcessing(true);
+    try {
+      const response = await doResolve(action.job.id, { action: action.action, adminNote: note.trim() }, action.job._source);
+      addNotification('moderation_decision', `Job Review ${action.action === 'approve' ? 'Approved' : 'Rejected'}`, `${action.job.title} — ${note.trim()}`, `/jobs/${action.job.id}`);
+      setAction(null);
+      setSelected(null);
+      setNote('');
+      refetch();
+    } catch {} finally {
+      setProcessing(false);
+    }
+  };
+
+  const columns = [
+    {
+      key: 'title', label: 'Job', render: (row) => (
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <ShieldAlert size={15} style={{ color: 'var(--color-warning)', flexShrink: 0 }} />
+          <span className="cell-link">{row.title}</span>
+        </div>
+      ),
+    },
+    {
+      key: '_source', label: 'Reason', render: (row) => (
+        <StatusBadge status={row._source === 'disputed' ? 'disputed' : 'no-response'} />
+      ),
+    },
+    { key: 'clientName', label: 'Client', render: (row) => row.clientInfo?.name || row.clientId?.slice(0, 8) || 'Unknown' },
+    { key: 'talentName', label: 'Talent/Contractor', render: (row) => row.talent?.talentInfo?.name || 'N/A' },
+    { key: 'budget', label: 'Budget', render: (row) => formatCurrency(row.budget) },
+    { key: 'updatedAt', label: 'Age', render: (row) => <span title={formatDateTime(row.updatedAt)}>{timeAgo(row.updatedAt)}</span> },
+    {
+      key: 'actions', label: '', width: '100px', render: (row) => (
+        <button className="btn btn-accent btn-sm" onClick={(e) => { e.stopPropagation(); setSelected(row); setTab('details'); setNote(''); setAction(null); }}>
+          Review
+        </button>
+      ),
+    },
+  ];
+
+  return (
+    <div className="card">
+      <div className="card-header">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <ShieldAlert size={18} style={{ color: 'var(--color-warning)' }} />
+          <span style={{ fontWeight: 600, fontSize: 14 }}>Jobs awaiting review ({items.length})</span>
+        </div>
+        <input className="form-input" style={{ maxWidth: 240, padding: '0.375rem 0.625rem', fontSize: 13 }} placeholder="Search jobs..." value={search} onChange={(e) => setSearch(e.target.value)} />
+      </div>
+      <div className="card-body p-0">
+        <DataTable columns={columns} data={filtered} onRowClick={(row) => { setSelected(row); setTab('details'); setNote(''); setAction(null); }} pageSize={10} emptyMessage={loading ? 'Loading...' : 'No jobs pending review.'} sortable={false} />
+      </div>
+
+      <DetailPanel
+        open={!!selected}
+        onClose={() => { setSelected(null); setAction(null); setNote(''); }}
+        title={selected ? (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ShieldAlert size={16} style={{ color: 'var(--color-warning)' }} />
+            <span>{selected.title}</span>
+          </div>
+        ) : ''}
+      >
+        {selected && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)' }}>
+            {can('resolveEscalatedJob') && (
+              <div style={{ display: 'flex', gap: '0.5rem', padding: 'var(--space-3) var(--space-4)', background: 'var(--color-surface)', borderRadius: 'var(--radius-md)', border: '1px solid var(--color-border)' }}>
+                <button className="btn btn-success btn-sm" style={{ flex: 1 }} onClick={() => { setAction({ action: 'approve', job: selected }); setNote(''); }}>
+                  <CheckCircle size={15} /> Approve & Release Payment
+                </button>
+                <button className="btn btn-danger btn-sm" style={{ flex: 1 }} onClick={() => { setAction({ action: 'reject', job: selected }); setNote(''); }}>
+                  <XCircle size={15} /> Reject & Investigate
+                </button>
+              </div>
+            )}
+            <Tabs
+              tabs={[
+                { key: 'details', label: 'Details' },
+                { key: 'proof', label: 'Proof of Completion' },
+                { key: 'timeline', label: 'Timeline' },
+                { key: 'parties', label: 'Parties' },
+              ]}
+              activeTab={tab}
+              onChange={setTab}
+            />
+            {tab === 'details' && (
+              <div className="card"><div className="card-body">
+                <div className="detail-grid" style={{ gap: 'var(--space-3)' }}>
+                  <div className="detail-field"><div className="detail-label">Status</div><div className="detail-value"><StatusBadge status={selected.status} /></div></div>
+                  <div className="detail-field"><div className="detail-label">Type</div><div className="detail-value" style={{ textTransform: 'capitalize' }}>{selected.type?.replace('-', ' ')}</div></div>
+                  <div className="detail-field"><div className="detail-label">Budget</div><div className="detail-value">{formatCurrency(selected.budget)}</div></div>
+                  <div className="detail-field"><div className="detail-label">Client</div><div className="detail-value">{selected.clientInfo?.name || 'Unknown'}</div></div>
+                  <div className="detail-field"><div className="detail-label">Talent</div><div className="detail-value">{selected.talent?.talentInfo?.name || 'N/A'}</div></div>
+                  <div className="detail-field"><div className="detail-label">Location</div><div className="detail-value">{selected.location || 'N/A'}</div></div>
+                  <div className="detail-field"><div className="detail-label">Category</div><div className="detail-value">{selected.category || 'N/A'}</div></div>
+                  <div className="detail-field"><div className="detail-label">Created</div><div className="detail-value">{formatDateTime(selected.createdAt)}</div></div>
+                  <div className="detail-field"><div className="detail-label">Updated</div><div className="detail-value">{formatDateTime(selected.updatedAt)}</div></div>
+                </div>
+                {selected.description && <div style={{ marginTop: 'var(--space-3)' }}><div className="detail-label">Description</div><p style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--color-text-muted)', whiteSpace: 'pre-wrap' }}>{selected.description}</p></div>}
+              </div></div>
+            )}
+            {tab === 'proof' && (
+              <div className="card">
+                <div className="card-header">
+                  <h3>Proof of Completion</h3>
+                  {selected.talent?.talentInfo?.name && <span style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Submitted by {selected.talent.talentInfo.name}</span>}
+                </div>
+                <div className="card-body">
+                  {getProofFiles(selected).length > 0 ? (
+                    <EvidenceGallery items={getProofFiles(selected)} />
+                  ) : (
+                    <div className="empty-state" style={{ padding: '2rem' }}><FileText size={36} /><div className="empty-state-text">No proof of completion submitted</div></div>
+                  )}
+                </div>
+              </div>
+            )}
+            {tab === 'timeline' && (
+              <div className="card">
+                <div className="card-header"><h3>Job Timeline</h3></div>
+                <div className="card-body">
+                  <CaseTimeline entries={buildTimeline(selected)} />
+                </div>
+              </div>
+            )}
+            {tab === 'parties' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
+                <div className="card">
+                  <div className="card-header">
+                    <h3><User size={14} /> Client</h3>
+                    <button className="btn btn-ghost btn-sm" onClick={() => navigate(`/users/${selected.clientId}`)}><ExternalLink size={13} /> Profile</button>
+                  </div>
+                  <div className="card-body">
+                    <div className="detail-grid" style={{ gap: 'var(--space-2)' }}>
+                      <div className="detail-field"><div className="detail-label">Name</div><div className="detail-value">{selected.clientInfo?.name || 'Unknown'}</div></div>
+                      <div className="detail-field"><div className="detail-label">Email</div><div className="detail-value">{selected.clientInfo?.email || 'N/A'}</div></div>
+                      <div className="detail-field"><div className="detail-label">Phone</div><div className="detail-value">{selected.clientInfo?.phone || 'N/A'}</div></div>
+                      <div className="detail-field"><div className="detail-label">Location</div><div className="detail-value">{selected.clientInfo?.location || 'N/A'}</div></div>
+                    </div>
+                  </div>
+                </div>
+                <div className="card">
+                  <div className="card-header">
+                    <h3><Briefcase size={14} /> Talent/Contractor</h3>
+                    {selected.talent?.talentId && <button className="btn btn-ghost btn-sm" onClick={() => navigate(`/users/${selected.talent.talentId}`)}><ExternalLink size={13} /> Profile</button>}
+                  </div>
+                  <div className="card-body">
+                    {selected.talent ? (
+                      <div className="detail-grid" style={{ gap: 'var(--space-2)' }}>
+                        <div className="detail-field"><div className="detail-label">Name</div><div className="detail-value">{selected.talent.talentInfo?.name || 'Unknown'}</div></div>
+                        <div className="detail-field"><div className="detail-label">Email</div><div className="detail-value">{selected.talent.talentInfo?.email || 'N/A'}</div></div>
+                        <div className="detail-field"><div className="detail-label">Bid Amount</div><div className="detail-value">{formatCurrency(selected.talent.amount)}</div></div>
+                      </div>
+                    ) : (
+                      <div className="empty-state" style={{ padding: '1rem' }}><div className="empty-state-text">No talent assigned</div></div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </DetailPanel>
+
+      {action && (
+        <div className="modal-overlay" onClick={() => { if (!processing) { setAction(null); setNote(''); } }}>
+          <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 500 }}>
+            <div className="modal-header">
+              <h3>{action.action === 'approve' ? 'Approve & Release Payment' : 'Reject & Flag for Investigation'}</h3>
+              <button className="modal-close" onClick={() => { if (!processing) { setAction(null); setNote(''); } }} disabled={processing}>
+                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18" /><line x1="6" y1="6" x2="18" y2="18" /></svg>
+              </button>
+            </div>
+            <div className="modal-body">
+              {action.action === 'approve' ? (
+                <div style={{ padding: '0.75rem', background: 'var(--color-success-subtle, #dcfce7)', borderRadius: 'var(--radius-md)', marginBottom: '1rem', border: '1px solid var(--color-success)', color: 'var(--color-success)', fontSize: 13, lineHeight: 1.5 }}>
+                  <CheckCircle size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                  <strong>Approve this job?</strong><br />Payment of {formatCurrency(action.job.budget)} will be released to {action.job.talent?.talentInfo?.name || 'the talent'} and the job will be marked as finished.
+                </div>
+              ) : (
+                <div style={{ padding: '0.75rem', background: 'var(--color-error-subtle, #fee2e2)', borderRadius: 'var(--radius-md)', marginBottom: '1rem', border: '1px solid var(--color-error)', color: 'var(--color-error)', fontSize: 13, lineHeight: 1.5 }}>
+                  <XCircle size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
+                  <strong>Reject this job?</strong><br />The job will be flagged for investigation. Both the client and talent will be notified. No payment will be released.
+                </div>
+              )}
+              <div className="form-group">
+                <label className="form-label">Admin Note <span style={{ color: 'var(--color-error)' }}>*</span></label>
+                <textarea className="form-textarea" rows={4} placeholder={action.action === 'approve' ? 'Explain why this job is being approved and payment released...' : 'Describe the issue and next steps for investigation...'} value={note} onChange={(e) => setNote(e.target.value)} style={{ width: '100%' }} disabled={processing} autoFocus />
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-outline" onClick={() => { setAction(null); setNote(''); }} disabled={processing}>Cancel</button>
+              <button className={`btn ${action.action === 'approve' ? 'btn-success' : 'btn-danger'}`} onClick={handleResolve} disabled={!note.trim() || processing}>
+                {processing ? 'Processing...' : action.action === 'approve' ? (<><CheckCircle size={15} /> Approve & Release Payment</>) : (<><XCircle size={15} /> Reject & Investigate</>)}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Oversight() {
   const navigate = useNavigate();
   const { user: currentUser } = useAuth();
@@ -169,16 +425,6 @@ export default function Oversight() {
     defaultValue: [], transform: (r) => r?.data ?? r ?? [],
   });
   const { data: appeals } = useApiData(() => listAppeals({ limit: 100 }), [], {
-    defaultValue: [], transform: (r) => r?.data ?? r ?? [],
-  });
-
-  // Escalated jobs
-  const { data: escalatedJobs, loading: escJobsLoading, refetch: refetchEscJobs } = useApiData(() => listEscalated({ limit: 100 }), [], {
-    defaultValue: [], transform: (r) => r?.data ?? r ?? [],
-  });
-
-  // Disputed completions
-  const { data: disputedCompletions, loading: dispLoading, refetch: refetchDisp } = useApiData(() => listDisputed({ limit: 100 }), [], {
     defaultValue: [], transform: (r) => r?.data ?? r ?? [],
   });
 
@@ -284,78 +530,13 @@ export default function Oversight() {
         body.status = 'open';
       }
       await updateIncidentStatus(item.id, body);
+      // TODO: After incident escalation, auto-create an account escalation entry
+      // for userId via accountEscalations API so it appears in the Account Escalations tab.
       refetchIncidents();
       addNotification('moderation_decision', 'Incident Action', `Incident ${action} on ${item.id} - ${reason}`, '/oversight');
       setSelectedIncident(null);
     } catch {}
   };
-
-  const handleResolveEscJob = async (action, note) => {
-    await post(`/jobs/${action.job.id}/resolve`, { action: action.action, adminNote: note });
-    addNotification('moderation_decision', `Escalated Job ${action.action === 'approve' ? 'Approved' : 'Rejected'}`, `${action.job.title} — ${note}`, `/jobs/${action.job.id}`);
-    refetchEscJobs();
-  };
-
-  const handleResolveDisp = async (action, note) => {
-    await resolveCompletionDispute(action.job.id, { action: action.action, adminNote: note });
-    addNotification('moderation_decision', `Dispute ${action.action === 'approve' ? 'Approved' : 'Rejected'}`, `${action.job.title} — ${note}`, `/jobs/${action.job.id}`);
-    refetchDisp();
-  };
-
-  const buildEscJobTimeline = (job) => {
-    const entries = [];
-    if (job.createdAt) entries.push({ date: job.createdAt, title: 'Job Posted', description: `Job "${job.title}" was created`, completed: true });
-    if (job.talent?.submittedAt) entries.push({ date: job.talent.submittedAt, title: 'Proposal Accepted', description: `${job.talent.talentInfo?.name} was hired`, completed: true });
-    if (job.talent?.completionStatus === 'completed' || job.talent?.proofFiles?.length > 0) entries.push({ date: job.updatedAt, title: 'Proof Submitted', description: 'Talent marked job as done', completed: true });
-    if (job.status === 'escalated') entries.push({ date: job.updatedAt, title: 'Escalated to Admin', description: 'Client did not respond — awaiting admin review', completed: false, actor: 'System' });
-    return entries;
-  };
-
-  const buildDispTimeline = (job) => {
-    const entries = [];
-    if (job.createdAt) entries.push({ date: job.createdAt, title: 'Job Posted', description: `Job "${job.title}" was created`, completed: true });
-    if (job.talent?.submittedAt) entries.push({ date: job.talent.submittedAt, title: 'Proposal Accepted', description: `${job.talent.talentInfo?.name} was hired`, completed: true });
-    if (job.talent?.completionStatus === 'completed' || job.talent?.proofFiles?.length > 0) entries.push({ date: job.talent?.completedAt || job.updatedAt, title: 'Talent Marked Done', description: 'Talent marked job as complete', completed: true });
-    if (job.status === 'disputed') entries.push({ date: job.updatedAt, title: 'Disputed by Client', description: 'Client disputed the completion — awaiting admin review', completed: false, actor: 'Client' });
-    return entries;
-  };
-
-  const getProofFiles = (job) => job.talent?.proofFiles || [];
-
-  const renderEscalatedJobs = () => (
-    <ReviewWorkflow
-      title="Jobs awaiting review"
-      items={escalatedJobs}
-      loading={escJobsLoading}
-      iconColor="var(--color-warning)"
-      dateLabel="Escalated"
-      enableSearch
-      searchPlaceholder="Search jobs..."
-      searchFields={['title', 'clientInfo.name', 'talent.talentInfo.name']}
-      emptyMessage="No escalated jobs."
-      loadingMessage="Loading escalated jobs..."
-      onResolve={handleResolveEscJob}
-      canResolve={can('resolveEscalatedJob')}
-      buildTimeline={buildEscJobTimeline}
-      getProofFiles={getProofFiles}
-    />
-  );
-
-  const renderDisputedCompletions = () => (
-    <ReviewWorkflow
-      title="Completions disputed by clients"
-      items={disputedCompletions}
-      loading={dispLoading}
-      iconColor="var(--color-error)"
-      dateLabel="Disputed"
-      emptyMessage="No disputed completions."
-      loadingMessage="Loading..."
-      onResolve={handleResolveDisp}
-      canResolve={can('resolveEscalatedJob')}
-      buildTimeline={buildDispTimeline}
-      getProofFiles={getProofFiles}
-    />
-  );
 
   const renderModeration = () => (
     <>
@@ -533,8 +714,7 @@ export default function Oversight() {
             </div>
           </div>
         )}
-        {tab === 'escalated-jobs' && renderEscalatedJobs()}
-        {tab === 'disputed-completions' && renderDisputedCompletions()}
+        {tab === 'job-review-queue' && <JobReviewQueueTab />}
         {tab === 'escalations' && (
           <>
             <div className="card mb-4">

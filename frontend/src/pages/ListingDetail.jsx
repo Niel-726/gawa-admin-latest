@@ -10,6 +10,7 @@ import Header from '../components/layout/Header';
 import StatusBadge from '../components/common/StatusBadge';
 import DataTable from '../components/common/DataTable';
 import NotesPanel from '../components/common/NotesPanel';
+import EvidenceGallery from '../components/common/EvidenceGallery';
 import ConfirmModal from '../components/common/ConfirmModal';
 
 export default function ListingDetail() {
@@ -91,6 +92,12 @@ export default function ListingDetail() {
             <div style={{ marginTop: '0.5rem' }}>
               <div className="detail-label" style={{ marginBottom: '0.25rem' }}>Description</div>
               <p style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--color-text-muted)' }}>{listing.description}</p>
+            </div>
+          )}
+          {listing.images?.length > 0 && (
+            <div style={{ marginTop: '0.75rem' }}>
+              <div className="detail-label" style={{ marginBottom: '0.375rem' }}>Images</div>
+              <EvidenceGallery items={listing.images.map((u) => (typeof u === 'string' ? { url: u, label: 'Listing Image' } : u))} />
             </div>
           )}
         </div>

@@ -53,14 +53,20 @@ async function listRentals(req, res) {
 async function getRentalById(req, res) {
   const { data: rental, error } = await supabase
     .from('rentals')
-    .select('*')
+    .select('*, return_records(*)')
     .eq('id', req.params.id)
     .single();
 
   if (error || !rental) return res.status(404).json({ error: 'Rental not found' });
 
-  const enriched = await enrichRentals([rental]);
-  res.json({ data: enriched[0] });
+  const { return_records, ...rest } = rental;
+  const enriched = await enrichRentals([rest]);
+  const result = { ...enriched[0] };
+  if (return_records?.length) {
+    const rr = toCamelCase(return_records[0]);
+    result.returnRecord = rr;
+  }
+  res.json({ data: result });
 }
 
 async function releaseDeposit(req, res) {

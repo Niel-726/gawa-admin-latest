@@ -13,6 +13,8 @@ import DetailPanel from '../components/common/DetailPanel';
 import EvidenceGallery from '../components/common/EvidenceGallery';
 import NotesPanel from '../components/common/NotesPanel';
 
+const safeJsonParse = (str) => { try { return JSON.parse(str); } catch { return null; } };
+
 const statusTabs = [
   { key: 'pending', label: 'Pending' },
   { key: 'approved', label: 'Approved' },
@@ -112,7 +114,11 @@ export default function Verification() {
             </div>
             <div className="detail-panel-section">
               <h4>Documents</h4>
-              <EvidenceGallery items={selected.documents?.map((d) => ({ label: d.name || d, type: d.type })) || []} />
+              <EvidenceGallery items={selected.documents?.map((d) => {
+                const obj = typeof d === 'string' ? safeJsonParse(d) : d;
+                if (!obj) return null;
+                return { url: obj.url || obj.fullPath, label: obj.name || d, type: obj.type };
+              }).filter(Boolean) || []} />
             </div>
             {selected.remarks && (
               <div className="detail-panel-section">

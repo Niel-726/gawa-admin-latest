@@ -106,6 +106,11 @@ export function debounce(fn, ms = 300) {
  * Convert an object to a query string, removing keys with undefined or null values.
  * Prevents URLSearchParams from serializing undefined as the string "undefined".
  */
+export function formatEntityId(id, prefix = '') {
+  if (!id) return '';
+  return `${prefix}${id.slice(0, 8)}`.toUpperCase();
+}
+
 export function toQueryString(params) {
   const cleaned = {};
   if (params) {

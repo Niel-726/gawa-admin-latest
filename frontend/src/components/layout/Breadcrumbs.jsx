@@ -15,6 +15,18 @@ const pageNames = {
   '/support': 'Support Dashboard',
 };
 
+const detailLabels = {
+  '/users': 'User Detail',
+  '/jobs': 'Job Detail',
+  '/listings': 'Listing Detail',
+  '/transactions': 'Transaction Detail',
+  '/rentals': 'Rental Detail',
+  '/disputes': 'Dispute Detail',
+  '/appeals': 'Appeal Detail',
+};
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export default function Breadcrumbs() {
   const location = useLocation();
   const parts = location.pathname.split('/').filter(Boolean);
@@ -24,7 +36,14 @@ export default function Breadcrumbs() {
   let current = '';
   for (const part of parts) {
     current += '/' + part;
-    const label = pageNames[current] || part.replace(/-/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
+    let label;
+    if (pageNames[current]) {
+      label = pageNames[current];
+    } else if (UUID_RE.test(part)) {
+      label = detailLabels[current.slice(0, current.lastIndexOf('/'))] || 'Detail';
+    } else {
+      label = part.replace(/-/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
+    }
     crumbs.push({ label, path: current });
   }
 

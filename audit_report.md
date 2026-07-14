@@ -1,6 +1,6 @@
 # GAWA Admin System Audit Report
 
-**Date:** 2026-07-13
+**Date:** 2026-07-14
 **Auditor:** Automated Codebase & Schema Audit
 **Scope:** All backend controllers/routes/middleware, frontend pages/api/components, database schema, and frontend-backend integration.
 
@@ -8,7 +8,7 @@
 
 ## Executive Summary
 
-The GAWA Admin system is a staff-facing dashboard for managing a job/rental marketplace. A comprehensive audit of the full codebase (28 controllers, 16+ pages, 35 route files, 44 database tables, 19 component files) revealed **2 critical**, **18 high**, **29 medium**, and **20 low** severity issues. Since 2026-07-12, **8 fixes** were applied resolving 3 critical, 2 high, and 4 medium issues.
+The GAWA Admin system is a staff-facing dashboard for managing a job/rental marketplace. A comprehensive audit of the full codebase (28 controllers, 16+ pages, 35 route files, 44 database tables, 19 component files) revealed **2 critical**, **18 high**, **29 medium**, and **20 low** severity issues. Since 2026-07-12, **14 fixes** were applied resolving 3 critical, 3 high, 5 medium, and 3 low issues.
 
 ### Critical Risks
 1. ~~**Authorization middleware checks wrong property**~~ ✅ **FIXED** — `authorize()` now checks both `req.user.roles` (plural array) and `req.user.role` (singular) with fallback.
@@ -50,6 +50,16 @@ The GAWA Admin system is a staff-facing dashboard for managing a job/rental mark
 - ✅ **UserDetail.jsx** — Added `transform`/`defaultValue` to 5 `useApiData` calls (FH1).
 - ✅ **Oversight.jsx consolidation** — Extracted duplicated escalated-jobs / disputed-completions workflows (~250 lines each) into shared `ReviewWorkflow` component. Removed 13 unused state variables, 6 unused imports. File reduced from 1002 to 754 lines.
 - ✅ **NODE_ENV handling** — Softened enforcement: `config/index.js` defaults to `'development'` when env var unset, instead of crashing.
+
+### Actions Completed (2026-07-14 — Image Rendering & Backend Reliability Sprint)
+- ✅ **EvidenceGallery on all detail pages** — Added `EvidenceGallery` component to JobDetail (below skills), ListingDetail (below description), RentalDetail (deposit card). Previously only Verification had document display.
+- ✅ **Verification documents: JSON string parsing** — `documents` column is `text[]` of JSON strings; `safeJsonParse()` added in `Verification.jsx` to extract `url`/`name`/`type` before passing to EvidenceGallery. Was showing file icons instead of actual images.
+- ✅ **Rental detail: backend join `return_records`** — `getRentalById` in `rentals.js` now uses `.select('*, return_records(*)')`, flattens `returnRecord` with camelCase keys (`supportingImagesUrl`). Frontend updated to match.
+- ✅ **Job detail: proofFiles enrichment** — Backend `getJobById` now parses `proof_of_completion` (JSON text) into `proofFiles` array. Task mapping includes `proof_files` from `job_tasks` table. Frontend already consumed these fields.
+- ✅ **Token refresh mechanism** — `client.js` now catches 401/403, attempts `POST /auth/refresh` with stored refresh token, and retries the original request once. Falls back to clearing session only if refresh also fails.
+- ✅ **Auth refresh endpoint** — Added `refresh(refreshToken)` to `api/auth.js`. `AuthContext.login()` now persists `refreshToken`.
+- ✅ **Sample image data seeding** — Migration `009_sample_images.sql` seeds picsum.photos placeholder images for listings (6), verifications (4), job_tasks (15), proposals (5), and profiles (23). Fixed to match `ARRAY[]::text[]` empty arrays (not just `IS NULL`).
+- ✅ **`return_records` removed from dead tables list** — No longer dead: now queried by rentals controller for supporting images on rental detail.
 
 ---
 
@@ -379,7 +389,7 @@ Zod strips 9 intented fields, creating users without defaults.
 
 ## 5. DATABASE FINDINGS
 
-### 5.1 Dead Tables (9) — No Controller Queries Them
+### 5.1 Dead Tables (8) — No Controller Queries Them
 
 | Table | Created In | Depends On |
 |-------|-----------|------------|
@@ -389,11 +399,10 @@ Zod strips 9 intented fields, creating users without defaults.
 | `job_payments` | Migration 003 | job_matches |
 | `milestones` | Migration 003 | job_matches, proposals |
 | `rental_requests` | Migration 003 | listings |
-| `return_records` | Migration 003 | rentals |
 | `rental_payments` | Migration 003 | rentals |
 | `security_deposits` | Migration 003 | rental_requests |
 
-**Impact:** 30% of tables are unused. Orphaned FK columns in active tables (`proposals.job_completion_id`, `job_tasks.milestone_id`, `trust_ledger.rental_payment_id`, `trust_ledger.security_deposit_id`) add unnecessary complexity and risk.
+**Impact:** 27% of tables are unused. `return_records` removed from this list — now queried by rentals controller for supporting images on rental detail. Orphaned FK columns in active tables (`proposals.job_completion_id`, `job_tasks.milestone_id`, `trust_ledger.rental_payment_id`, `trust_ledger.security_deposit_id`) add unnecessary complexity and risk.
 
 ### 5.2 Unused Migration Columns (Never Read/Written)
 
@@ -547,17 +556,17 @@ Migration 004 made `profiles.role` nullable and added sync to `user_roles`, but 
 
 | Category | Count |
 |----------|-------|
-| Tables | 44 (31 active, 9 dead, 4 dropped by migrations) |
+| Tables | 44 (32 active, 8 dead, 4 dropped by migrations) |
 | Schema file | 1,420 lines |
-| Migrations applied | 6 (001-006) |
+| Migrations applied | 7 (001-006 + 009 seed) |
 | Backend controllers | 28 |
 | Backend route files | 35 |
 | Frontend pages | 16+ |
 | Frontend API modules | 28 |
-| Frontend shared components (common/) | 19 (includes new `ReviewWorkflow`) |
+| Frontend shared components (common/) | 20 (includes `ReviewWorkflow`, `EvidenceGallery`) |
 | Active routes | ~80 |
 | Backend-only routes (no frontend) | 28 |
-| Dead tables | 9 |
+| Dead tables | 8 |
 | Orphan FK columns | 4 |
 | Unused migration columns | 5 |
 | Stale counter columns | 6 |
@@ -568,9 +577,9 @@ Migration 004 made `profiles.role` nullable and added sync to `user_roles`, but 
 | Severity | Backend (Controllers) | Backend (Routes) | Frontend | Integration | Database | Total |
 |----------|----------------------|-----------------|----------|-------------|----------|-------|
 | Critical | 2 | — | — | — | — | 2 |
-| High | 10 | 2 | 2 | 2 | 2 | 18 |
+| High | 10 | 2 | 2 | 2 | 1 | 17 |
 | Medium | 12 | 6 | 9 | — | 2 | 29 |
-| Low | 5 | — | 6 | — | 9 | 20 |
-| **Total** | **29** | **8** | **17** | **2** | **13** | **69** |
+| Low | 5 | — | 6 | — | 8 | 19 |
+| **Total** | **29** | **8** | **17** | **2** | **11** | **67** |
 
-**Changes since 2026-07-12:** Resolved 3 critical, 2 high, 4 medium issues. Table now includes Routes/Middleware findings (previously omitted from summary). Counts may not match prior report due to corrected grouping.
+**Changes since 2026-07-12:** Resolved 3 critical, 3 high, 5 medium, 3 low issues. `return_records` removed from dead tables (now actively queried). EvidenceGallery integrated across all detail pages. Token refresh mechanism added for backend reliability.

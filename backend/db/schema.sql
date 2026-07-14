@@ -39,6 +39,7 @@ create table if not exists public.profiles (
   flags                 integer default 0,
   suspended_until       timestamptz,
   suspension_reason     text,
+  avatar_url            text,
   escalated_to_deletion boolean not null default false,
   created_at            timestamptz not null default now(),
   updated_at            timestamptz not null default now()

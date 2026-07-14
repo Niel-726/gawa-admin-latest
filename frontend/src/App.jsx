@@ -28,6 +28,7 @@ const RentalDetail = lazy(() => import('./pages/RentalDetail'));
 const Assessments = lazy(() => import('./pages/Assessments'));
 const TakeAssessment = lazy(() => import('./pages/TakeAssessment'));
 const TrustLedger = lazy(() => import('./pages/TrustLedger'));
+const JobReviewQueue = lazy(() => import('./pages/JobReviewQueue'));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
 
 function ProtectedRoute({ children, requiredPermission }) {
@@ -80,6 +81,7 @@ export default function App() {
           <Route path="/rentals" element={<ProtectedRoute requiredPermission="viewRentals"><Rentals /></ProtectedRoute>} />
           <Route path="/rentals/:id" element={<ProtectedRoute requiredPermission="viewRentalDetail"><RentalDetail /></ProtectedRoute>} />
           <Route path="/oversight" element={<ProtectedRoute requiredPermission="viewDisputes"><Oversight /></ProtectedRoute>} />
+          <Route path="/job-review-queue" element={<ProtectedRoute requiredPermission="viewDisputes"><JobReviewQueue /></ProtectedRoute>} />
           <Route path="/disputes/:id" element={<ProtectedRoute requiredPermission="viewDisputeDetail"><DisputeDetail /></ProtectedRoute>} />
           {can('viewGalawPoints') && <Route path="/galaw-points" element={<GalawPoints />} />}
           <Route path="/appeals/:id" element={<ProtectedRoute requiredPermission="viewAppealDetail"><AppealDetail /></ProtectedRoute>} />

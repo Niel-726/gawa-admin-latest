@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect } from 'react';
 import * as authApi from '../api/auth';
 import { getById as getUserById } from '../api/users';
-import { setToken } from '../api/client';
+import { setToken, setRefreshToken } from '../api/client';
 
 const AuthContext = createContext(null);
 const STORAGE_KEY = 'gawa_admin_user';
@@ -76,8 +76,9 @@ export function AuthProvider({ children }) {
   const login = useCallback(async (email, password) => {
     try {
       const response = await authApi.login(email, password);
-      const { token, user: userData } = response.data;
+      const { token, refreshToken, user: userData } = response.data;
       setToken(token);
+      if (refreshToken) setRefreshToken(refreshToken);
       setStored(TOKEN_KEY, token);
       setUser(userData);
       setIsAuthenticated(true);

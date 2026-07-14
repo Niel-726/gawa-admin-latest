@@ -147,10 +147,14 @@ async function getJobById(req, res) {
     const talentMap = {};
     if (talents) talents.forEach(t => { talentMap[t.id] = t.name; });
 
-    enrichedProposals = proposals.map(p => ({
-      ...toCamelCase(p),
-      talentName: talentMap[p.talent_id] || p.talent_id,
-    }));
+    enrichedProposals = proposals.map(p => {
+      const camel = toCamelCase(p);
+      let proofFiles = [];
+      if (camel.proofOfCompletion) {
+        try { proofFiles = JSON.parse(camel.proofOfCompletion); } catch { proofFiles = [camel.proofOfCompletion]; }
+      }
+      return { ...camel, proofFiles, talentName: talentMap[p.talent_id] || p.talent_id };
+    });
   }
 
   // Fetch tasks for this job
@@ -171,6 +175,7 @@ async function getJobById(req, res) {
         name: t.name,
         status: t.status,
         milestone: t.milestone,
+        proofFiles: t.proof_files || [],
         createdAt: t.created_at,
       })),
     },

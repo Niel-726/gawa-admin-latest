@@ -209,3 +209,10 @@ alter table public.jobs add constraint jobs_status_check
   check (status in ('active','finished','flagged','cancelled','escalated','disputed'));
 
 create index if not exists idx_proposals_completion_review on public.proposals(completion_status, review_deadline);
+
+-- ---------------------------------------------------------------------------
+-- PROFILES: Add missing columns
+-- ---------------------------------------------------------------------------
+alter table public.profiles add column if not exists avatar_url text;
+alter table public.profiles add column if not exists suspended_until timestamptz;
+alter table public.profiles add column if not exists suspension_reason text;

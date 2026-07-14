@@ -5,6 +5,7 @@ import { getById as getRentalById } from '../api/rentals';
 import { formatDateTime, formatCurrency } from '../utils/helpers';
 import Header from '../components/layout/Header';
 import StatusBadge from '../components/common/StatusBadge';
+import EvidenceGallery from '../components/common/EvidenceGallery';
 import { Calendar, User, Package, PhilippinePeso, Shield } from 'lucide-react';
 
 export default function RentalDetail() {
@@ -103,6 +104,18 @@ export default function RentalDetail() {
               <div className="detail-value" style={{ color: 'var(--color-error)', marginTop: 4 }}>{rental.damageReport}</div>
             </div>
           )}
+          {(() => {
+            const images = [];
+            const rr = rental.returnRecord;
+            if (rr?.supportingImagesUrl?.length) images.push(...rr.supportingImagesUrl.map((u) => (typeof u === 'string' ? { url: u, label: 'Return Image' } : u)));
+            if (rr?.supportingImages?.length) images.push(...rr.supportingImages.map((u) => (typeof u === 'string' ? { url: u, label: 'Return Image' } : u)));
+            return images.length > 0 ? (
+              <div style={{ marginTop: '0.75rem' }}>
+                <div className="detail-label" style={{ marginBottom: '0.375rem' }}>Supporting Images</div>
+                <EvidenceGallery items={images} />
+              </div>
+            ) : null;
+          })()}
         </div>
       </div>
 

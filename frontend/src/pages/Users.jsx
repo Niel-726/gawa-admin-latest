@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { usePermissions } from '../utils/permissions';
 import { useApiData } from '../utils/useApiData';
 import { list as listUsers } from '../api/users';
-import { formatDate, getInitials } from '../utils/helpers';
+import { formatDate, formatEntityId, getInitials } from '../utils/helpers';
 import Header from '../components/layout/Header';
 import SearchBar from '../components/common/SearchBar';
 import FilterBar from '../components/common/FilterBar';
@@ -34,7 +34,7 @@ export default function Users() {
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState({ role: '', status: '' });
 
-  const { data: users, loading } = useApiData(() => listUsers({ limit: 100 }), [], {
+  const { data: users, loading, error } = useApiData(() => listUsers({ limit: 100 }), [], {
     defaultValue: [],
     transform: (r) => r?.data ?? r ?? [],
   });
@@ -60,7 +60,7 @@ export default function Users() {
         </div>
       </div>
     )},
-    { key: 'displayId', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.displayId || row.id?.slice(0, 8)}</span> },
+    { key: 'displayId', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.displayId || formatEntityId(row.id, 'USR-')}</span> },
     { key: 'role', label: 'Role', render: (row) => <StatusBadge status={row.role} /> },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
     { key: 'location', label: 'Location' },
@@ -79,6 +79,11 @@ export default function Users() {
           </div>
           <div className="text-sm text-muted">{loading ? 'Loading...' : `${users.length} users`}</div>
         </div>
+        {error && (
+          <div style={{ padding: '0.75rem 1rem', background: 'var(--color-error-subtle, #fee2e2)', borderBottom: '1px solid var(--color-error)', color: 'var(--color-error)', fontSize: 13, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{ fontWeight: 600 }}>Failed to load users:</span> {error}
+          </div>
+        )}
         <div className="card-body p-0">
           <DataTable
             columns={columns}

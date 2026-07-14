@@ -11,6 +11,7 @@ import Header from '../components/layout/Header';
 import Tabs from '../components/common/Tabs';
 import StatusBadge from '../components/common/StatusBadge';
 import NotesPanel from '../components/common/NotesPanel';
+import EvidenceGallery from '../components/common/EvidenceGallery';
 import ConfirmModal from '../components/common/ConfirmModal';
 import { Check, Circle, ChevronRight } from 'lucide-react';
 
@@ -116,6 +117,24 @@ export default function JobDetail() {
               </div>
             </div>
           )}
+
+          {(() => {
+            const images = [];
+            if (job.images?.length) images.push(...job.images.map((u) => (typeof u === 'string' ? { url: u, label: 'Job Image' } : u)));
+            const acceptedProp = (job.proposals || []).find((p) => p.id === job.acceptedProposalId);
+            if (acceptedProp?.proofFiles?.length) images.push(...acceptedProp.proofFiles.map((f) => (typeof f === 'string' ? { url: f, label: 'Proof of Completion' } : f)));
+            if (job.tasks?.length) {
+              job.tasks.forEach((t) => {
+                if (t.proofFiles?.length) images.push(...t.proofFiles.map((f) => (typeof f === 'string' ? { url: f, label: t.name } : f)));
+              });
+            }
+            return images.length > 0 ? (
+              <div style={{ marginTop: '0.75rem' }}>
+                <div className="detail-label" style={{ marginBottom: '0.375rem' }}>Images</div>
+                <EvidenceGallery items={images} />
+              </div>
+            ) : null;
+          })()}
         </div>
       </div>
 
