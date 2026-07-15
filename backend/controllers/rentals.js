@@ -30,7 +30,7 @@ async function enrichRentals(rentals) {
 }
 
 async function listRentals(req, res) {
-  const { page = 1, limit = 20, status, renterId, ownerId, listingId } = req.query;
+  const { page = 1, limit = 20, status, renterId, ownerId, listingId, depositStatus } = req.query;
   const offset = (Math.max(1, +page) - 1) * +limit;
 
   let query = supabase.from('rentals').select('*', { count: 'exact' });
@@ -38,6 +38,7 @@ async function listRentals(req, res) {
   if (renterId) query = query.eq('renter_id', renterId);
   if (ownerId) query = query.eq('owner_id', ownerId);
   if (listingId) query = query.eq('listing_id', listingId);
+  if (depositStatus) query = query.eq('deposit_status', depositStatus);
 
   const { data, error, count } = await query
     .order('created_at', { ascending: false })

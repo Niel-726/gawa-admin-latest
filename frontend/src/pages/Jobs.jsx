@@ -222,7 +222,7 @@ export default function Jobs() {
       setEditingCat(null);
       setCatForm({ name: '', description: '' });
       refetchCats();
-    } catch {}
+    } catch (err) { console.error('Save category failed:', err); }
   };
 
   const handleDeleteCat = async () => {
@@ -230,7 +230,7 @@ export default function Jobs() {
       await categoriesApi.remove(deletingCat.id);
       setDeletingCat(null);
       refetchCats();
-    } catch {
+    } catch (err) {
       alert('Cannot delete this category.');
       setDeletingCat(null);
     }
@@ -280,7 +280,7 @@ export default function Jobs() {
       setShowQuestionForm(false);
       setEditingQuestion(null);
       refetchQs();
-    } catch {}
+    } catch (err) { console.error('Save question failed:', err); }
   };
 
   const handleDeleteQuestion = async () => {
@@ -288,7 +288,7 @@ export default function Jobs() {
       await assessmentsApi.deleteQuestion(deletingQuestion.id);
       setDeletingQuestion(null);
       refetchQs();
-    } catch {}
+    } catch (err) { console.error('Delete question failed:', err); }
   };
 
   const totalPoints = useMemo(() => questions.reduce((sum, q) => sum + (q.points || 0), 0), [questions]);

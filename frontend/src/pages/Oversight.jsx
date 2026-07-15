@@ -9,7 +9,7 @@ import { list as listDisputes } from '../api/disputes';
 import { list as listReports } from '../api/reports';
 import { list as listAppeals } from '../api/appeals';
 import { list as listReviews } from '../api/reviews';
-import { list as listUserIncidents, updateStatus as updateIncidentStatus } from '../api/userIncidents';
+import { list as listUserIncidents } from '../api/userIncidents';
 import { listJobReviewQueue, resolveJobReviewItem } from '../api/jobReviewQueue';
 import { formatDate, formatDateTime, formatCurrency, timeAgo, getInitials } from '../utils/helpers';
 import Header from '../components/layout/Header';
@@ -25,38 +25,25 @@ import CaseTimeline from '../components/common/CaseTimeline';
 import { ShieldAlert, CheckCircle, XCircle, User, Briefcase, ExternalLink, FileText, Star, Skull, Clock, AlertTriangle } from 'lucide-react';
 
 const oversightTabs = [
-  { key: 'disputes', label: 'Disputes' },
+  { key: 'disputes', label: 'Disputes & Reports' },
   { key: 'moderation', label: 'Moderation' },
-  { key: 'incidents', label: 'Incidents' },
   { key: 'appeals', label: 'Appeals' },
   { key: 'job-review-queue', label: 'Job Review Queue' },
   { key: 'escalations', label: 'Account Escalations' },
 ];
 
-const disputeFilters = [
+const unifiedFilters = [
+  { key: 'source', label: 'Source', placeholder: 'All Sources', options: [
+    { value: 'dispute', label: 'Dispute' },
+    { value: 'report', label: 'Report' },
+    { value: 'incident', label: 'Incident' },
+  ]},
   { key: 'type', label: 'Type', placeholder: 'All Types', options: [
     { value: 'job_dispute', label: 'Job Dispute' },
     { value: 'damage_report', label: 'Damage Report' },
     { value: 'fraud_report', label: 'Fraud Report' },
     { value: 'abuse_report', label: 'Abuse Report' },
     { value: 'report', label: 'Report' },
-  ]},
-  { key: 'severity', label: 'Severity', placeholder: 'All Severities', options: [
-    { value: 'low', label: 'Low' },
-    { value: 'medium', label: 'Medium' },
-    { value: 'high', label: 'High' },
-    { value: 'critical', label: 'Critical' },
-  ]},
-  { key: 'status', label: 'Status', placeholder: 'All Statuses', options: [
-    { value: 'pending', label: 'Pending' },
-    { value: 'under-review', label: 'Under Review' },
-    { value: 'resolved', label: 'Resolved' },
-    { value: 'dismissed', label: 'Dismissed' },
-  ]},
-];
-
-const incidentFilters = [
-  { key: 'type', label: 'Type', placeholder: 'All Types', options: [
     { value: 'violation', label: 'Violation' },
     { value: 'fraud', label: 'Fraud' },
     { value: 'damage', label: 'Damage' },
@@ -70,9 +57,12 @@ const incidentFilters = [
     { value: 'critical', label: 'Critical' },
   ]},
   { key: 'status', label: 'Status', placeholder: 'All Statuses', options: [
+    { value: 'pending', label: 'Pending' },
+    { value: 'under-review', label: 'Under Review' },
     { value: 'open', label: 'Open' },
     { value: 'investigating', label: 'Investigating' },
     { value: 'resolved', label: 'Resolved' },
+    { value: 'dismissed', label: 'Dismissed' },
   ]},
 ];
 
@@ -84,12 +74,17 @@ const appealFilters = [
   ]},
 ];
 
-const disputeColumns = [
-  { key: 'title', label: 'Case', render: (row) => <span className="cell-link">{row.title}</span> },
+const unifiedColumns = [
+  { key: 'title', label: 'Case', render: (row) => <span className="cell-link">{row.title || row.id}</span> },
+  {
+    key: '_source', label: 'Source', render: (row) => (
+      <StatusBadge status={row._source === 'dispute' ? 'dispute' : row._source === 'incident' ? 'incident' : 'report'} />
+    ),
+  },
   { key: 'type', label: 'Type', render: (row) => <StatusBadge status={row.type} /> },
   { key: 'severity', label: 'Severity', render: (row) => <SeverityBadge severity={row.severity} /> },
-  { key: 'reporterName', label: 'Reporter' },
-  { key: 'respondentName', label: 'Respondent' },
+  { key: 'reporterName', label: 'Reporter', render: (row) => row.reporterName || row.reporter || '-' },
+  { key: 'respondentName', label: 'Respondent', render: (row) => row.respondentName || row.targetType || '-' },
   { key: 'assignedName', label: 'Assigned To', render: (row) => row.assignedName || <span className="text-muted text-xs">Unassigned</span> },
   { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
   { key: 'createdAt', label: 'Filed', render: (row) => timeAgo(row.createdAt) },
@@ -108,28 +103,6 @@ const reviewColumns = [
   { key: 'text', label: 'Content', render: (row) => <span className="truncate" style={{ maxWidth: 250, display: 'inline-block' }}>{row.text}</span> },
   { key: 'flags', label: 'Flags', render: (row) => row.flags > 0 ? <StatusBadge status="flagged" label={row.flags} /> : '-' },
   { key: 'createdAt', label: 'Date', render: (row) => formatDate(row.createdAt) },
-];
-
-const reportColumns = [
-  { key: 'id', label: 'ID' },
-  { key: 'title', label: 'Title' },
-  { key: 'reporterName', label: 'Reporter' },
-  { key: 'severity', label: 'Severity', render: (row) => <SeverityBadge severity={row.severity} /> },
-  { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
-  { key: 'targetType', label: 'Target Type' },
-  { key: 'createdAt', label: 'Filed', render: (row) => formatDate(row.createdAt) },
-];
-
-const incidentColumns = [
-  { key: 'title', label: 'Incident', render: (row) => <span className="cell-link">{row.title}</span> },
-  { key: 'type', label: 'Type', render: (row) => <StatusBadge status={row.type} /> },
-  { key: 'severity', label: 'Severity', render: (row) => <SeverityBadge severity={row.severity} /> },
-  { key: 'module', label: 'Module', render: (row) => <StatusBadge status={row.module} /> },
-  { key: 'reporterName', label: 'Reporter' },
-  { key: 'respondentName', label: 'User Involved' },
-  { key: 'assignedName', label: 'Assigned To', render: (row) => row.assignedName || <span className="text-muted text-xs">Unassigned</span> },
-  { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
-  { key: 'createdAt', label: 'Reported', render: (row) => timeAgo(row.createdAt) },
 ];
 
 const appealColumns = [
@@ -205,7 +178,7 @@ function JobReviewQueueTab() {
       setSelected(null);
       setNote('');
       refetch();
-    } catch {} finally {
+    } catch (err) { console.error('Resolve job review failed:', err); } finally {
       setProcessing(false);
     }
   };
@@ -405,23 +378,21 @@ export default function Oversight() {
   const { can } = usePermissions(currentUser?.role);
   const { addNotification } = useNotifications();
   const [tab, setTab] = useState('disputes');
-  const [dFil, dSetFil] = useState({ type: '', severity: '', status: '' });
-  const [iFil, iSetFil] = useState({ type: '', severity: '', status: '' });
+  const [uFil, uSetFil] = useState({ source: '', type: '', severity: '', status: '' });
   const [aFil, aSetFil] = useState({ status: '' });
+  const [selectedItem, setSelectedItem] = useState(null);
   const [selectedReview, setSelectedReview] = useState(null);
-  const [selectedIncident, setSelectedIncident] = useState(null);
-  const [modTab, setModTab] = useState('reviews');
 
   const { data: disputes } = useApiData(() => listDisputes({ limit: 100 }), [], {
     defaultValue: [], transform: (r) => r?.data ?? r ?? [],
   });
-  const { data: allReports, refetch: refetchReports } = useApiData(() => listReports({ limit: 100 }), [], {
+  const { data: allReports } = useApiData(() => listReports({ limit: 100 }), [], {
     defaultValue: [], transform: (r) => r?.data ?? r ?? [],
   });
   const { data: reviews, refetch: refetchReviews } = useApiData(() => listReviews({ limit: 100 }), [], {
     defaultValue: [], transform: (r) => r?.data ?? r ?? [],
   });
-  const { data: incidents, refetch: refetchIncidents } = useApiData(() => listUserIncidents({ limit: 100 }), [], {
+  const { data: incidents } = useApiData(() => listUserIncidents({ limit: 100 }), [], {
     defaultValue: [], transform: (r) => r?.data ?? r ?? [],
   });
   const { data: appeals } = useApiData(() => listAppeals({ limit: 100 }), [], {
@@ -449,7 +420,7 @@ export default function Oversight() {
       addNotification('moderation_decision', 'User Escalated',
         `${user.name} has been escalated to deletion queue`, `/users/${user.id}`);
       refetchEsc();
-    } catch {}
+    } catch (err) { console.error('Escalate user failed:', err); }
     setActionTarget(null);
   };
 
@@ -460,7 +431,7 @@ export default function Oversight() {
       addNotification('moderation_decision', 'Escalation Resolved',
         `${user.name}: ${label}`, `/users/${user.id}`);
       refetchEsc();
-    } catch {}
+    } catch (err) { console.error('Escalation action failed:', err); }
     setActionTarget(null);
     setActionType(null);
   };
@@ -468,24 +439,25 @@ export default function Oversight() {
   const expiredList = queueData.expiredSuspensions || [];
   const escalatedList = queueData.escalatedToDeletion || [];
 
-  const filteredDisputes = useMemo(() => {
-    let data = [...disputes];
-    if (dFil.type) data = data.filter((d) => d.type === dFil.type);
-    if (dFil.severity) data = data.filter((d) => d.severity === dFil.severity);
-    if (dFil.status) data = data.filter((d) => d.status === dFil.status);
-    return data;
-  }, [dFil, disputes]);
-
   const flaggedReviews = useMemo(() => (reviews || []).filter((r) => r.status === 'flagged' || r.status === 'hidden' || r.flags > 0), [reviews]);
-  const flaggedReports = useMemo(() => allReports.filter((r) => r.status === 'pending' || r.status === 'under-review'), [allReports]);
 
-  const filteredIncidents = useMemo(() => {
-    let data = [...incidents];
-    if (iFil.type) data = data.filter((i) => i.type === iFil.type);
-    if (iFil.severity) data = data.filter((i) => i.severity === iFil.severity);
-    if (iFil.status) data = data.filter((i) => i.status === iFil.status);
+  const unifiedData = useMemo(() => {
+    const d = (disputes || []).map(r => ({ ...r, _source: 'dispute' }));
+    const r = (allReports || [])
+      .filter(r => r.status === 'pending' || r.status === 'under-review')
+      .map(r => ({ ...r, _source: 'report' }));
+    const i = (incidents || []).map(r => ({ ...r, _source: 'incident' }));
+    return [...d, ...r, ...i];
+  }, [disputes, allReports, incidents]);
+
+  const filteredUnified = useMemo(() => {
+    let data = [...unifiedData];
+    if (uFil.source) data = data.filter((d) => d._source === uFil.source);
+    if (uFil.type) data = data.filter((d) => d.type === uFil.type);
+    if (uFil.severity) data = data.filter((d) => d.severity === uFil.severity);
+    if (uFil.status) data = data.filter((d) => d.status === uFil.status);
     return data;
-  }, [iFil, incidents]);
+  }, [uFil, unifiedData]);
 
   const filteredAppeals = useMemo(() => {
     let data = [...appeals];
@@ -503,73 +475,25 @@ export default function Oversight() {
       title: `Enter notes for "${decision}" decision`,
       onConfirm: async (reason) => {
         try {
-          if (item.rating !== undefined) {
-            await post(`/reviews/${item.id}/moderate`, { action: decision });
-            refetchReviews();
-          } else {
-            await post(`/reports/${item.id}/moderate`, { decision, decisionNotes: reason });
-            refetchReports();
-          }
+          await post(`/reviews/${item.id}/moderate`, { action: decision });
+          refetchReviews();
           addNotification('moderation_decision', 'Moderation Decision', `Decision: ${decision} on ${item.id} - ${reason}`, '/oversight');
           setSelectedReview(null);
-        } catch {}
-      },
-    });
-  };
-
-  const handleIncidentAction = async (action) => {
-    const item = selectedIncident;
-    if (!item) return;
-    if (action === 'assign') {
-      try {
-        await updateIncidentStatus(item.id, { assignedTo: currentUser?.id });
-        refetchIncidents();
-        addNotification('moderation_decision', 'Incident Action', `Incident assigned to ${currentUser?.name}`, '/oversight');
-        setSelectedIncident(null);
-      } catch {}
-      return;
-    }
-    setActionPrompt({
-      title: `Enter notes for "${action}" action`,
-      onConfirm: async (reason) => {
-        try {
-          const body = {};
-          if (action === 'resolve') {
-            body.status = 'resolved';
-            body.resolution = reason;
-          } else if (action === 'escalate') {
-            body.status = 'investigating';
-          } else if (action === 'reopen') {
-            body.status = 'open';
-          }
-          await updateIncidentStatus(item.id, body);
-          refetchIncidents();
-          addNotification('moderation_decision', 'Incident Action', `Incident ${action} on ${item.id} - ${reason}`, '/oversight');
-          setSelectedIncident(null);
-        } catch {}
+        } catch (err) { console.error('Moderation decision failed:', err); }
       },
     });
   };
 
   const renderModeration = () => (
-    <>
-      <div className="mb-4">
-        <Tabs
-          tabs={[{ key: 'reviews', label: 'Flagged Reviews' }, { key: 'reports', label: 'Flagged Reports' }]}
-          activeTab={modTab}
-          onChange={setModTab}
+    <div className="card">
+      <div className="card-body p-0">
+        <DataTable
+          columns={reviewColumns}
+          data={flaggedReviews}
+          onRowClick={(row) => setSelectedReview(row)}
+          pageSize={10}
+          emptyMessage="No flagged reviews."
         />
-      </div>
-      <div className="card">
-        <div className="card-body p-0">
-          <DataTable
-            columns={modTab === 'reviews' ? reviewColumns : reportColumns}
-            data={modTab === 'reviews' ? flaggedReviews : flaggedReports}
-            onRowClick={(row) => setSelectedReview(row)}
-            pageSize={10}
-            emptyMessage={modTab === 'reviews' ? 'No flagged reviews.' : 'No flagged reports.'}
-          />
-        </div>
       </div>
       <DetailPanel open={!!selectedReview} onClose={() => setSelectedReview(null)} title="Moderation Decision">
         {selectedReview && (
@@ -598,9 +522,7 @@ export default function Oversight() {
               <div className="flex flex-col gap-2">
                 <button className="btn btn-success" onClick={() => handleModDecision('keep')}>Keep (No Action)</button>
                 <button className="btn btn-warning" onClick={() => handleModDecision('warn')}>Warn User</button>
-                {selectedReview.rating !== undefined && (
-                  <button className="btn btn-outline" onClick={() => handleModDecision('hide')}>Hide Content</button>
-                )}
+                <button className="btn btn-outline" onClick={() => handleModDecision('hide')}>Hide Content</button>
                 {can('moderateReview') && <button className="btn btn-danger" onClick={() => handleModDecision('remove')}>Remove Content</button>}
               </div>
             </div>
@@ -614,7 +536,7 @@ export default function Oversight() {
           </div>
         )}
       </DetailPanel>
-    </>
+    </div>
   );
 
   return (
@@ -623,100 +545,72 @@ export default function Oversight() {
       <Tabs tabs={oversightTabs} activeTab={tab} onChange={setTab} />
       <div className="tab-content">
         {tab === 'disputes' && (
-          <div className="card">
-            <div className="card-header">
-              <FilterBar filters={disputeFilters} values={dFil} onChange={(key, value) => dSetFil((p) => ({ ...p, [key]: value }))} />
-            </div>
-            <div className="card-body p-0">
-              <DataTable columns={disputeColumns} data={filteredDisputes} onRowClick={(row) => navigate(`/disputes/${row.id}`)} pageSize={10} emptyMessage="No disputes or reports found." />
-            </div>
-          </div>
-        )}
-        {tab === 'moderation' && renderModeration()}
-        {tab === 'incidents' && (
           <div>
             <div className="card">
               <div className="card-header">
-                <FilterBar filters={incidentFilters} values={iFil} onChange={(key, value) => iSetFil((p) => ({ ...p, [key]: value }))} />
-                {can('exportIncidents') && (
-                  <button className="btn btn-outline btn-sm" onClick={() => {
-                    const params = new URLSearchParams();
-                    if (iFil.type) params.set('type', iFil.type);
-                    if (iFil.severity) params.set('severity', iFil.severity);
-                    if (iFil.status) params.set('status', iFil.status);
-                    const qs = params.toString();
-                    const a = document.createElement('a');
-                    a.href = `/api/user-incidents/export${qs ? '?' + qs : ''}`;
-                    a.download = 'user-incidents.csv';
-                    document.body.appendChild(a);
-                    a.click();
-                    document.body.removeChild(a);
-                  }}>
-                    Export CSV
-                  </button>
-                )}
+                <FilterBar filters={unifiedFilters} values={uFil} onChange={(key, value) => uSetFil((p) => ({ ...p, [key]: value }))} />
               </div>
               <div className="card-body p-0">
-                <DataTable columns={incidentColumns} data={filteredIncidents} onRowClick={(row) => setSelectedIncident(row)} pageSize={10} emptyMessage="No user incidents found." />
+                <DataTable columns={unifiedColumns} data={filteredUnified} onRowClick={(row) => setSelectedItem(row)} pageSize={10} emptyMessage="No disputes, reports, or incidents found." />
               </div>
             </div>
-            <DetailPanel open={!!selectedIncident} onClose={() => setSelectedIncident(null)} title="Incident Details">
-              {selectedIncident && (
+            <DetailPanel open={!!selectedItem} onClose={() => setSelectedItem(null)} title={selectedItem?.title || 'Details'}>
+              {selectedItem && (
                 <div>
                   <div className="detail-panel-section">
                     <h4>Overview</h4>
-                    <div className="detail-field"><div className="detail-label">ID</div><div className="detail-value">{selectedIncident.id}</div></div>
-                    <div className="detail-field"><div className="detail-label">Title</div><div className="detail-value">{selectedIncident.title}</div></div>
-                    <div className="detail-field"><div className="detail-label">Description</div><div className="detail-value">{selectedIncident.description}</div></div>
-                    <div className="detail-field"><div className="detail-label">Type</div><div className="detail-value"><StatusBadge status={selectedIncident.type} /></div></div>
-                    <div className="detail-field"><div className="detail-label">Severity</div><div className="detail-value"><SeverityBadge severity={selectedIncident.severity} /></div></div>
-                    <div className="detail-field"><div className="detail-label">Module</div><div className="detail-value"><StatusBadge status={selectedIncident.module} /></div></div>
-                    <div className="detail-field"><div className="detail-label">Reporter</div><div className="detail-value">{selectedIncident.reporter}</div></div>
-                    <div className="detail-field"><div className="detail-label">User Involved</div><div className="detail-value">{selectedIncident.respondentName}</div></div>
-                    <div className="detail-field"><div className="detail-label">Assigned To</div><div className="detail-value">{selectedIncident.assignedName || <span className="text-muted">Unassigned</span>}</div></div>
-                    <div className="detail-field"><div className="detail-label">Status</div><div className="detail-value"><StatusBadge status={selectedIncident.status} /></div></div>
+                    <div className="detail-field"><div className="detail-label">ID</div><div className="detail-value">{selectedItem.id}</div></div>
+                    <div className="detail-field"><div className="detail-label">Title</div><div className="detail-value">{selectedItem.title || '-'}</div></div>
+                    <div className="detail-field"><div className="detail-label">Source</div><div className="detail-value"><StatusBadge status={selectedItem._source} /></div></div>
+                    <div className="detail-field"><div className="detail-label">Type</div><div className="detail-value"><StatusBadge status={selectedItem.type} /></div></div>
+                    <div className="detail-field"><div className="detail-label">Severity</div><div className="detail-value"><SeverityBadge severity={selectedItem.severity} /></div></div>
+                    <div className="detail-field"><div className="detail-label">Status</div><div className="detail-value"><StatusBadge status={selectedItem.status} /></div></div>
+                    {selectedItem.description && <div className="detail-field"><div className="detail-label">Description</div><div className="detail-value">{selectedItem.description}</div></div>}
+                    {selectedItem.reporterName && <div className="detail-field"><div className="detail-label">Reporter</div><div className="detail-value">{selectedItem.reporterName}</div></div>}
+                    {selectedItem.reporter && <div className="detail-field"><div className="detail-label">Reporter</div><div className="detail-value">{selectedItem.reporter}</div></div>}
+                    {selectedItem.respondentName && <div className="detail-field"><div className="detail-label">Respondent</div><div className="detail-value">{selectedItem.respondentName}</div></div>}
+                    {selectedItem.targetType && <div className="detail-field"><div className="detail-label">Target Type</div><div className="detail-value">{selectedItem.targetType}</div></div>}
+                    {selectedItem.assignedName && <div className="detail-field"><div className="detail-label">Assigned To</div><div className="detail-value">{selectedItem.assignedName}</div></div>}
+                    {selectedItem.module && <div className="detail-field"><div className="detail-label">Module</div><div className="detail-value"><StatusBadge status={selectedItem.module} /></div></div>}
+                    {selectedItem.createdAt && <div className="detail-field"><div className="detail-label">Filed</div><div className="detail-value">{formatDateTime(selectedItem.createdAt)}</div></div>}
+                    {selectedItem.resolvedAt && <div className="detail-field"><div className="detail-label">Resolved At</div><div className="detail-value">{formatDateTime(selectedItem.resolvedAt)}</div></div>}
                   </div>
-                  {selectedIncident.resolution && (
-                    <div className="detail-panel-section">
-                      <h4>Resolution</h4>
-                      <div className="detail-field"><div className="detail-label">Resolution</div><div className="detail-value">{selectedIncident.resolution}</div></div>
-                      {selectedIncident.resolvedAt && <div className="detail-field"><div className="detail-label">Resolved At</div><div className="detail-value">{formatDateTime(selectedIncident.resolvedAt)}</div></div>}
-                    </div>
-                  )}
                   <div className="detail-panel-section">
                     <h4>Actions</h4>
                     <div className="flex flex-col gap-2">
-                      {selectedIncident.status !== 'resolved' && (
-                        <>
-                          <button className="btn btn-success" onClick={() => handleIncidentAction('resolve')}>Resolve Incident</button>
-                          <button className="btn btn-outline" onClick={() => handleIncidentAction('assign')}>Assign to Me</button>
-                          <button className="btn btn-outline" onClick={() => handleIncidentAction('escalate')}>Escalate</button>
-                        </>
+                      {selectedItem._source === 'dispute' && (
+                        <button className="btn btn-accent" onClick={() => { navigate(`/disputes/${selectedItem.id}`); setSelectedItem(null); }}>
+                          View Full Dispute
+                        </button>
                       )}
-                      {selectedIncident.status === 'resolved' && (
-                        <button className="btn btn-outline" onClick={() => handleIncidentAction('reopen')}>Reopen Incident</button>
+                      {selectedItem._source === 'incident' && selectedItem.status !== 'resolved' && (
+                        <>
+                          <button className="btn btn-success" onClick={async () => {
+                            try {
+                              const body = { status: 'resolved', resolution: 'Resolved by admin' };
+                              await (await import('../api/userIncidents')).updateStatus(selectedItem.id, body);
+                              addNotification('moderation_decision', 'Incident Resolved', `Incident ${selectedItem.id} resolved`, '/oversight');
+                              setSelectedItem(null);
+                            } catch (err) { console.error('Resolve incident failed:', err); }
+                          }}>Resolve Incident</button>
+                          <button className="btn btn-outline" onClick={async () => {
+                            try {
+                              const body = { assignedTo: currentUser?.id };
+                              await (await import('../api/userIncidents')).updateStatus(selectedItem.id, body);
+                              addNotification('moderation_decision', 'Incident Assigned', `Incident assigned to ${currentUser?.name}`, '/oversight');
+                              setSelectedItem(null);
+                            } catch (err) { console.error('Assign incident failed:', err); }
+                          }}>Assign to Me</button>
+                        </>
                       )}
                     </div>
                   </div>
-                  {selectedIncident.timeline && selectedIncident.timeline.length > 0 && (
-                    <div className="detail-panel-section">
-                      <h4>Timeline</h4>
-                      {selectedIncident.timeline.map((entry, i) => (
-                        <div key={i} className="flex gap-3 py-2" style={{ borderBottom: '1px solid var(--color-border)' }}>
-                          <div className="text-xs text-muted" style={{ minWidth: 140 }}>{formatDateTime(entry.date)}</div>
-                          <div className="flex-1">
-                            <div className="font-medium text-xs">{entry.title}</div>
-                            <div className="text-xs text-muted">{entry.actor}</div>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
                 </div>
               )}
             </DetailPanel>
           </div>
         )}
+        {tab === 'moderation' && renderModeration()}
         {tab === 'appeals' && (
           <div className="card">
             <div className="card-header">

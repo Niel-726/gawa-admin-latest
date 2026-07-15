@@ -20,6 +20,8 @@ export default function AppealDetail() {
   const { can, isSupport } = usePermissions(currentUser?.role);
   const { addNotification } = useNotifications();
   const [showDecision, setShowDecision] = useState(null);
+  const [forwardRec, setForwardRec] = useState('');
+  const [forwardNotes, setForwardNotes] = useState('');
 
   const { data: appeal, loading, refetch } = useApiData(() => appealsApi.getById(id), [id], {
     defaultValue: null,
@@ -39,7 +41,7 @@ export default function AppealDetail() {
   const handleDecision = async (decision) => {
     try {
       if (decision === 'forward') {
-        await doForward(id, { recommendation: '', notes: '' });
+        await doForward(id, { recommendation: forwardRec || null, notes: forwardNotes || null });
       } else {
         await doDecide(id, { decision, decisionNotes: '' });
       }
@@ -47,8 +49,11 @@ export default function AppealDetail() {
         `Appeal decision for ${appeal?.userName || appeal?.userId}: ${decision}`,
         `/appeals/${id}`);
       setShowDecision(null);
+      setForwardRec('');
+      setForwardNotes('');
       refetch();
-    } catch {
+    } catch (err) {
+      console.error('Appeal decision failed:', err);
       setShowDecision(null);
     }
   };
@@ -150,21 +155,56 @@ export default function AppealDetail() {
                 addNotification('appeal_forwarded', 'Note Added on Appeal',
                   `Note added for ${appeal?.userName || appeal?.userId}`, `/appeals/${id}`);
                 refetchNotes();
-              } catch {}
-            }}
+                } catch (err) { console.error('Add note failed:', err); }
+              }}
           />
         </div>
       </div>
 
-      <ConfirmModal
-        open={!!showDecision}
-        title="Appeal Decision"
-        message={`Are you sure you want to ${showDecision === 'forward' ? 'forward this appeal' : capitalizeWords(showDecision || '')} for ${appeal?.userName || appeal?.userId}? This action will affect their account status.`}
-        confirmLabel={showDecision === 'forward' ? 'Forward' : 'Confirm Decision'}
-        variant={showDecision === 'permanently_deleted' ? 'danger' : showDecision === 'reinstated' ? 'success' : 'primary'}
-        onConfirm={() => handleDecision(showDecision)}
-        onCancel={() => setShowDecision(null)}
-      />
+      {showDecision === 'forward' ? (
+        <div className="modal-overlay" onClick={() => { setShowDecision(null); setForwardRec(''); setForwardNotes(''); }}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Forward Appeal to Admin</h3>
+              <button className="modal-close" onClick={() => { setShowDecision(null); setForwardRec(''); setForwardNotes(''); }}><span style={{ fontSize: 18 }}>×</span></button>
+            </div>
+            <div className="modal-body">
+              <div className="detail-field" style={{ marginBottom: 12 }}>
+                <div className="detail-label" style={{ marginBottom: 4 }}>Recommendation</div>
+                <select className="form-input" value={forwardRec} onChange={(e) => setForwardRec(e.target.value)}>
+                  <option value="">-- Select recommendation --</option>
+                  <option value="reinstate">Reinstate</option>
+                  <option value="uphold">Uphold Suspension</option>
+                </select>
+              </div>
+              <div className="detail-field">
+                <div className="detail-label" style={{ marginBottom: 4 }}>Notes</div>
+                <textarea
+                  className="form-input"
+                  style={{ width: '100%', minHeight: 80, resize: 'vertical' }}
+                  value={forwardNotes}
+                  onChange={(e) => setForwardNotes(e.target.value)}
+                  placeholder="Enter notes for the admin..."
+                />
+              </div>
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-outline" onClick={() => { setShowDecision(null); setForwardRec(''); setForwardNotes(''); }}>Cancel</button>
+              <button className="btn btn-accent" onClick={() => handleDecision('forward')}>Forward to Admin</button>
+            </div>
+          </div>
+        </div>
+      ) : (
+        <ConfirmModal
+          open={!!showDecision}
+          title="Appeal Decision"
+          message={`Are you sure you want to ${capitalizeWords(showDecision || '')} for ${appeal?.userName || appeal?.userId}? This action will affect their account status.`}
+          confirmLabel="Confirm Decision"
+          variant={showDecision === 'permanently_deleted' ? 'danger' : showDecision === 'reinstated' ? 'success' : 'primary'}
+          onConfirm={() => handleDecision(showDecision)}
+          onCancel={() => setShowDecision(null)}
+        />
+      )}
     </div>
   );
 }

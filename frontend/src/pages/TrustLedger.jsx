@@ -109,7 +109,7 @@ export default function TrustLedger() {
   };
 
   const columns = [
-    { key: 'id', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.id?.slice(0, 8)}</span> },
+    { key: 'displayId', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.displayId || row.id?.slice(0, 8)}</span> },
     { key: 'type', label: 'Type', render: (row) => (
       <StatusBadge status={row.type} label={row.type === 'deposit' ? 'Deposit' : row.type === 'payout' ? 'Payout' : row.type === 'refund' ? 'Refund' : row.type} />
     )},

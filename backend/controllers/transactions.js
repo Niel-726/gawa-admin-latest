@@ -22,7 +22,7 @@ async function listTransactions(req, res) {
   const { page = 1, limit = 20, type, status, userId, startDate, endDate } = req.query;
   const offset = (Math.max(1, +page) - 1) * +limit;
 
-  let query = supabase.from('transactions').select('id, user_id, type, amount, status, payment_method, description, net_amount, created_at, related_id, related_type', { count: 'exact' });
+  let query = supabase.from('transactions').select('id, user_id, type, amount, status, payment_method, reference, fee, description, net_amount, created_at, related_id, related_type', { count: 'exact' });
   if (type) query = query.eq('type', type);
   if (status) query = query.eq('status', status);
   if (userId) query = query.eq('user_id', userId);
@@ -43,7 +43,7 @@ async function listTransactions(req, res) {
 async function getTransactionById(req, res) {
   const { data: txn, error } = await supabase
     .from('transactions')
-    .select('id, user_id, type, amount, status, payment_method, description, net_amount, created_at, related_id, related_type')
+    .select('id, user_id, type, amount, status, payment_method, reference, fee, description, net_amount, created_at, related_id, related_type')
     .eq('id', req.params.id)
     .single();
 

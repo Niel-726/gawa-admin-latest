@@ -132,7 +132,7 @@ export default function RentalDetail() {
                 try {
                   await receiveEqp(id);
                   refetch();
-                } catch {}
+                } catch (err) { console.error('Receive equipment failed:', err); }
               }}
             >
               <Package size={14} style={{ marginRight: 6 }} /> Receive
@@ -154,7 +154,7 @@ export default function RentalDetail() {
                 try {
                   await returnEqp(id, { itemCondition: 'Returned' });
                   refetch();
-                } catch {}
+                } catch (err) { console.error('Return equipment failed:', err); }
               }}
             >
               <RotateCcw size={14} style={{ marginRight: 6 }} /> Return

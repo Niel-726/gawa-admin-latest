@@ -1,10 +1,12 @@
 const supabase = require('../db/supabase');
+const crypto = require('crypto');
+const { toCamelCase } = require('../utilities/helpers');
 
 async function listUsers(req, res) {
   const { page = 1, limit = 20, role, status, verified, search } = req.query;
   const offset = (Math.max(1, +page) - 1) * +limit;
 
-  let query = supabase.from('profiles').select('id, name, email, role, status, verified, avatar_url, flags, suspended_until, suspension_reason, escalated_to_deletion, created_at, display_id, galaw_points', { count: 'exact' })
+  let query = supabase.from('profiles').select('id, name, email, phone, location, role, status, verified, avatar_url, bio, hourly_rate, availability, portfolio_items, flags, suspended_until, suspension_reason, escalated_to_deletion, created_at, display_id, galaw_points, rating, total_jobs', { count: 'exact' })
     .not('role', 'in', '("admin","customer_support")');
   if (role) query = query.eq('role', role);
   if (status) query = query.eq('status', status);
@@ -19,21 +21,13 @@ async function listUsers(req, res) {
 
   const userIds = (data || []).map(u => u.id);
   const rolesByUser = {};
-  const profilesByUser = {};
 
   if (userIds.length > 0) {
-    const [rolesRes, profRes] = await Promise.all([
-      supabase.from('user_roles').select('user_id, roles(role_name)').in('user_id', userIds),
-      supabase.from('role_profiles').select('*').in('user_id', userIds),
-    ]);
+    const { data: rolesRes } = await supabase.from('user_roles').select('user_id, roles(role_name)').in('user_id', userIds);
 
-    (rolesRes.data || []).forEach(r => {
+    (rolesRes || []).forEach(r => {
       if (!rolesByUser[r.user_id]) rolesByUser[r.user_id] = [];
       rolesByUser[r.user_id].push(r.roles?.role_name);
-    });
-    (profRes.data || []).forEach(p => {
-      if (!profilesByUser[p.user_id]) profilesByUser[p.user_id] = [];
-      profilesByUser[p.user_id].push(p);
     });
   }
 
@@ -41,11 +35,11 @@ async function listUsers(req, res) {
 
   res.json({
     data: data.map(u => ({
-      ...u,
+      ...toCamelCase(u),
       displayId: u.display_id,
       notes: [],
       roles: rolesByUser[u.id] || [],
-      roleProfiles: profilesByUser[u.id] || [],
+      roleProfiles: [],
       skills: skillsMap[u.id] || [],
       joinedAt: u.created_at,
       suspendedUntil: u.suspended_until,
@@ -58,27 +52,36 @@ async function listUsers(req, res) {
 async function getUserById(req, res) {
   const { data: user, error } = await supabase
     .from('profiles')
-    .select('id, name, email, role, status, verified, avatar_url, flags, suspended_until, suspension_reason, escalated_to_deletion, created_at, display_id, galaw_points')
+    .select('id, name, email, phone, location, role, status, verified, avatar_url, bio, hourly_rate, availability, portfolio_items, flags, suspended_until, suspension_reason, escalated_to_deletion, created_at, display_id, galaw_points, rating, total_jobs')
     .eq('id', req.params.id)
     .single();
 
   if (error || !user) return res.status(404).json({ error: 'User not found' });
 
-  const [notesRes, rolesRes, profileRes] = await Promise.all([
+  const [notesRes, rolesRes] = await Promise.all([
     supabase.from('user_notes').select('*').eq('user_id', req.params.id),
     supabase.from('user_roles').select('*, roles(role_name)').eq('user_id', req.params.id),
-    supabase.from('role_profiles').select('*').eq('user_id', req.params.id),
   ]);
+
+  // Enrich notes with author names
+  const rawNotes = notesRes.data || [];
+  const noteAuthorIds = [...new Set(rawNotes.map(n => n.author_id).filter(Boolean))];
+  let authorMap = {};
+  if (noteAuthorIds.length > 0) {
+    const { data: authors } = await supabase.from('profiles').select('id, name').in('id', noteAuthorIds);
+    if (authors) authors.forEach(a => { authorMap[a.id] = a.name; });
+  }
+  const notes = rawNotes.map(n => ({ ...n, authorName: authorMap[n.author_id] || 'Admin' }));
 
   const skillsMap = await fetchEntitySkills([req.params.id], 'profile');
 
   res.json({
     data: {
-      ...user,
+      ...toCamelCase(user),
       displayId: user.display_id,
-      notes: notesRes.data || [],
+      notes,
       roles: (rolesRes.data || []).map(r => ({ ...r, roleName: r.roles?.role_name })),
-      roleProfiles: (profileRes.data || []).map(r => ({ ...r })),
+      roleProfiles: [],
       skills: skillsMap[req.params.id] || [],
       joinedAt: user.created_at,
       suspendedUntil: user.suspended_until,
@@ -370,6 +373,43 @@ async function fetchEntitySkills(entityIds, entityType = 'profile') {
   return map;
 }
 
-module.exports = {  listUsers, getUserById, updateUser, suspendUser, reinstateUser, deleteUser, inviteUser, flagUser,
-  listEscalatedUsers, escalateToDeletion, removeFromEscalation, adminResetPassword,
+async function listUserProposals(req, res) {
+  const { id } = req.params;
+
+  const { data: proposals, error } = await supabase
+    .from('proposals')
+    .select(`
+      *,
+      job:job_id ( display_id, title, type, status, budget, client_id )
+    `)
+    .eq('talent_id', id)
+    .order('submitted_at', { ascending: false });
+
+  if (error) return res.status(500).json({ error: error.message });
+
+  const clientIds = [...new Set((proposals || []).map(p => p.job?.client_id).filter(Boolean))];
+  const clientNameMap = {};
+  if (clientIds.length > 0) {
+    const { data: clients } = await supabase
+      .from('profiles')
+      .select('id, name')
+      .in('id', clientIds);
+    for (const c of clients || []) {
+      clientNameMap[c.id] = c.name;
+    }
+  }
+
+  const enriched = (proposals || []).map(p => ({
+    ...toCamelCase(p),
+    job: p.job ? {
+      ...toCamelCase(p.job),
+      clientName: clientNameMap[p.job.client_id] || p.job.client_id,
+    } : null,
+  }));
+
+  res.json({ data: enriched });
+}
+
+module.exports = { listUsers, getUserById, updateUser, suspendUser, reinstateUser, deleteUser, inviteUser, flagUser,
+  listEscalatedUsers, escalateToDeletion, removeFromEscalation, adminResetPassword, listUserProposals,
 };

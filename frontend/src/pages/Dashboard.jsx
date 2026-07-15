@@ -11,10 +11,10 @@ import ChartCard from '../components/common/ChartCard';
 import StatusBadge from '../components/common/StatusBadge';
 import SeverityBadge from '../components/common/SeverityBadge';
 import { Users, UserRoundCheck, Briefcase, Building2, ShieldAlertIcon, AlertTriangle, ArrowLeftRightIcon, Star, Sword, RotateCcw, Activity, TrendingUp } from 'lucide-react';
-import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from 'recharts';
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, PieChart, Pie, Cell, Legend } from 'recharts';
 import styles from './Dashboard.module.css';
 
-const chartColors = ['#2563EB', '#C75A1B', '#16A34A', '#D97706', '#8B5CF6'];
+const chartColors = ['#2563EB', '#C75A1B', '#16A34A', '#9333EA', '#D97706', '#0891B2', '#BE123C'];
 
 export default function Dashboard() {
   const navigate = useNavigate();
@@ -104,23 +104,34 @@ export default function Dashboard() {
               </ResponsiveContainer>
             </ChartCard>
             <ChartCard title="Users by Role">
-              <ResponsiveContainer width="100%" height={200}>
+              <ResponsiveContainer width="100%" height={260}>
                 <PieChart>
                   <Pie
                     data={userRoleDistribution}
                     dataKey="count"
                     nameKey="role"
                     cx="50%"
-                    cy="50%"
-                    outerRadius={65}
-                    innerRadius={30}
-                    label={({ role, count }) => `${role}: ${count}`}
+                    cy="45%"
+                    outerRadius={90}
+                    innerRadius={40}
+                    paddingAngle={3}
+                    labelLine
+                    label={({ role, count, percent }) =>
+                      `${role} (${(percent * 100).toFixed(0)}%)`
+                    }
                   >
                     {userRoleDistribution.map((_, idx) => (
-                      <Cell key={idx} fill={chartColors[idx % chartColors.length]} />
+                      <Cell key={idx} fill={chartColors[idx % chartColors.length]} stroke="var(--color-bg)" strokeWidth={2} />
                     ))}
                   </Pie>
-                  <Tooltip />
+                  <Tooltip formatter={(value, name) => [value, name]} />
+                  <Legend
+                    verticalAlign="bottom"
+                    height={36}
+                    formatter={(value) => (
+                      <span style={{ color: 'var(--color-text)', fontSize: 12 }}>{value}</span>
+                    )}
+                  />
                 </PieChart>
               </ResponsiveContainer>
             </ChartCard>

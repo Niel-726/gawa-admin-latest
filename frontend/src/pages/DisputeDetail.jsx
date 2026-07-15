@@ -173,7 +173,7 @@ export default function DisputeDetail() {
                 await doAddNote('disputes', id, note.text);
                 addNotification('moderation_decision', 'Note Added', `Note added to dispute`, `/disputes/${id}`);
                 refetchNotes();
-              } catch {}
+              } catch (err) { console.error('Add note failed:', err); }
             }}
           />
         </div>

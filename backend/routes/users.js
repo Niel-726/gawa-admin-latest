@@ -10,6 +10,7 @@ router.get('/escalation/list', authenticate, authorize(ROLES.ADMIN), ctrl.listEs
 
 router.get('/', authenticate, ctrl.listUsers);
 router.get('/:id', authenticate, ctrl.getUserById);
+router.get('/:id/proposals', authenticate, ctrl.listUserProposals);
 router.post('/invite', authenticate, authorize(ROLES.ADMIN), validate(schemas.inviteUser), ctrl.inviteUser);
 router.patch('/:id', authenticate, authorize(ROLES.ADMIN), ctrl.updateUser);
 router.post('/:id/suspend', authenticate, authorize(ROLES.ADMIN), ctrl.suspendUser);

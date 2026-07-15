@@ -6,6 +6,10 @@ async function getStats(req, res) {
   // Use a fixed early start date to include seed data and all historical transactions
   const chartStartDate = '2024-01-01T00:00:00Z';
 
+  async function safeQuery(promise) {
+    try { return await promise; } catch { return { data: null, count: 0, error: null }; }
+  }
+
   // Run all aggregation queries in parallel
   const [
     { count: totalUsers },
@@ -28,29 +32,29 @@ async function getStats(req, res) {
     pendingVerificationsListData,
     openDisputesListData,
   ] = await Promise.all([
-    supabase.from('profiles').select('*', { count: 'exact', head: true }).not('role', 'in', '("admin","customer_support")'),
-    supabase.from('profiles').select('*', { count: 'exact', head: true }).not('role', 'in', '("admin","customer_support")').eq('verified', true),
-    supabase.from('jobs').select('*', { count: 'exact', head: true }).eq('status', 'active'),
-    supabase.from('rentals').select('*', { count: 'exact', head: true }).eq('status', 'active'),
-    supabase.from('disputes').select('id', { count: 'exact', head: true }).not('status', 'in', '("resolved","dismissed")'),
-    supabase.from('jobs').select('id', { count: 'exact', head: true }).gt('flags', 0),
-    supabase.from('listings').select('id', { count: 'exact', head: true }).gt('flags', 0),
-    supabase.from('reviews').select('id', { count: 'exact', head: true }).gt('flags', 0),
-    supabase.from('transactions').select('*', { count: 'exact', head: true }),
-    supabase.from('verifications').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
-    supabase.from('appeals').select('*', { count: 'exact', head: true }).eq('status', 'pending'),
-    supabase.from('galaw_points_transactions').select('points').in('type', ['purchase', 'issued']),
-    supabase.from('galaw_points_transactions').select('points').in('type', ['consumed', 'deducted']),
-    supabase.from('incident_logs').select('*', { count: 'exact', head: true })
-      .gte('created_at', new Date(now.getFullYear(), now.getMonth(), 1).toISOString()),
-    supabase.from('transactions').select('amount, created_at')
+    safeQuery(supabase.from('profiles').select('*', { count: 'exact', head: true }).not('role', 'in', '("admin","customer_support")')),
+    safeQuery(supabase.from('profiles').select('*', { count: 'exact', head: true }).not('role', 'in', '("admin","customer_support")').eq('verified', true)),
+    safeQuery(supabase.from('jobs').select('*', { count: 'exact', head: true }).eq('status', 'active')),
+    safeQuery(supabase.from('rentals').select('*', { count: 'exact', head: true }).eq('status', 'active')),
+    safeQuery(supabase.from('disputes').select('id', { count: 'exact', head: true }).not('status', 'in', '("resolved","dismissed")')),
+    safeQuery(supabase.from('jobs').select('id', { count: 'exact', head: true }).gt('flags', 0)),
+    safeQuery(supabase.from('listings').select('id', { count: 'exact', head: true }).gt('flags', 0)),
+    safeQuery(supabase.from('reviews').select('id', { count: 'exact', head: true }).gt('flags', 0)),
+    safeQuery(supabase.from('transactions').select('*', { count: 'exact', head: true })),
+    safeQuery(supabase.from('verifications').select('*', { count: 'exact', head: true }).eq('status', 'pending')),
+    safeQuery(supabase.from('appeals').select('*', { count: 'exact', head: true }).eq('status', 'pending')),
+    safeQuery(supabase.from('galaw_points_transactions').select('points').in('type', ['purchase', 'issued'])),
+    safeQuery(supabase.from('galaw_points_transactions').select('points').in('type', ['consumed', 'deducted'])),
+    safeQuery(supabase.from('incident_logs').select('*', { count: 'exact', head: true })
+      .gte('created_at', new Date(now.getFullYear(), now.getMonth(), 1).toISOString())),
+    safeQuery(supabase.from('transactions').select('amount, created_at')
       .gte('created_at', chartStartDate)
       .in('status', ['completed', 'escrow', 'held'])
-      .order('created_at', { ascending: true }),
-    supabase.from('profiles').select('role').not('role', 'in', '("admin","customer_support")'),
-    supabase.from('incident_logs').select('*').order('created_at', { ascending: false }).limit(10),
-    supabase.from('verifications').select('*').eq('status', 'pending').order('submitted_at', { ascending: false }).limit(5),
-    supabase.from('disputes').select('*').not('status', 'in', '("resolved","dismissed")').order('created_at', { ascending: false }).limit(4),
+      .order('created_at', { ascending: true })),
+    safeQuery(supabase.from('profiles').select('role').not('role', 'in', '("admin","customer_support")')),
+    safeQuery(supabase.from('incident_logs').select('*').order('created_at', { ascending: false }).limit(10)),
+    safeQuery(supabase.from('verifications').select('*').eq('status', 'pending').order('submitted_at', { ascending: false }).limit(5)),
+    safeQuery(supabase.from('disputes').select('*').not('status', 'in', '("resolved","dismissed")').order('created_at', { ascending: false }).limit(4)),
   ]);
 
   // Enrich names for dashboard list cards
@@ -132,14 +136,14 @@ async function getStats(req, res) {
     { count: currentDisputes },
     { count: prevDisputes },
   ] = await Promise.all([
-    supabase.from('profiles').select('*', { count: 'exact', head: true }).not('role', 'in', '("admin","customer_support")').gte('created_at', currentMonthStart),
-    supabase.from('profiles').select('*', { count: 'exact', head: true }).not('role', 'in', '("admin","customer_support")').lt('created_at', currentMonthStart).gte('created_at', prevMonthStart),
-    supabase.from('jobs').select('*', { count: 'exact', head: true }).gte('created_at', currentMonthStart),
-    supabase.from('jobs').select('*', { count: 'exact', head: true }).lt('created_at', currentMonthStart).gte('created_at', prevMonthStart),
-    supabase.from('transactions').select('*', { count: 'exact', head: true }).gte('created_at', currentMonthStart),
-    supabase.from('transactions').select('*', { count: 'exact', head: true }).lt('created_at', currentMonthStart).gte('created_at', prevMonthStart),
-    supabase.from('disputes').select('*', { count: 'exact', head: true }).gte('created_at', currentMonthStart),
-    supabase.from('disputes').select('*', { count: 'exact', head: true }).lt('created_at', currentMonthStart).gte('created_at', prevMonthStart),
+    safeQuery(supabase.from('profiles').select('*', { count: 'exact', head: true }).not('role', 'in', '("admin","customer_support")').gte('created_at', currentMonthStart)),
+    safeQuery(supabase.from('profiles').select('*', { count: 'exact', head: true }).not('role', 'in', '("admin","customer_support")').lt('created_at', currentMonthStart).gte('created_at', prevMonthStart)),
+    safeQuery(supabase.from('jobs').select('*', { count: 'exact', head: true }).gte('created_at', currentMonthStart)),
+    safeQuery(supabase.from('jobs').select('*', { count: 'exact', head: true }).lt('created_at', currentMonthStart).gte('created_at', prevMonthStart)),
+    safeQuery(supabase.from('transactions').select('*', { count: 'exact', head: true }).gte('created_at', currentMonthStart)),
+    safeQuery(supabase.from('transactions').select('*', { count: 'exact', head: true }).lt('created_at', currentMonthStart).gte('created_at', prevMonthStart)),
+    safeQuery(supabase.from('disputes').select('*', { count: 'exact', head: true }).gte('created_at', currentMonthStart)),
+    safeQuery(supabase.from('disputes').select('*', { count: 'exact', head: true }).lt('created_at', currentMonthStart).gte('created_at', prevMonthStart)),
   ]);
 
   const calcGrowth = (curr, prev) => {

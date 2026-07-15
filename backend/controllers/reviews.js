@@ -23,6 +23,7 @@ async function listReviews(req, res) {
 
   data.forEach((r) => {
     if (r.reviewer_id) userIds.add(r.reviewer_id);
+    if (r.target_id && uuidRegex.test(r.target_id)) userIds.add(r.target_id);
   });
 
   let userMap = {};

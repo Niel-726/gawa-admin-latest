@@ -21,6 +21,7 @@ export function formatDateTime(dateStr) {
 }
 
 export function formatCurrency(amount) {
+  if (amount == null) return '—';
   return new Intl.NumberFormat('en-PH', {
     style: 'currency',
     currency: 'PHP',

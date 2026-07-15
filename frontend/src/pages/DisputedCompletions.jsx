@@ -124,7 +124,7 @@ export default function DisputedCompletions() {
       setSelectedJob(null);
       setAdminNote('');
       refetch();
-    } catch {} finally {
+    } catch (err) { console.error('Resolve dispute failed:', err); } finally {
       setProcessing(false);
     }
   };

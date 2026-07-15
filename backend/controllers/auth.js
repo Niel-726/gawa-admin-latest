@@ -67,8 +67,23 @@ async function changePassword(req, res) {
   res.json({ message: 'Password updated successfully' });
 }
 
+async function refreshToken(req, res) {
+  const { refreshToken: rt } = req.body;
+  if (!rt) return res.status(400).json({ error: 'Refresh token is required' });
+
+  const { data, error } = await supabase.auth.refreshSession({ refresh_token: rt });
+  if (error || !data.session) return res.status(401).json({ error: 'Invalid or expired refresh token' });
+
+  res.json({
+    data: {
+      token: data.session.access_token,
+      refreshToken: data.session.refresh_token,
+    },
+  });
+}
+
 function me(req, res) {
   res.json({ data: req.user });
 }
 
-module.exports = { login, requestPasswordReset, resetPassword, changePassword, me };
+module.exports = { login, requestPasswordReset, resetPassword, changePassword, refreshToken, me };

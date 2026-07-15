@@ -27,13 +27,14 @@ async function listNotifications(req, res) {
 async function createNotification(req, res) {
   const { type, title, description, link, userId } = req.body;
   if (!type || !title) return res.status(400).json({ error: 'Type and title are required' });
+  if (!userId) return res.status(400).json({ error: 'userId is required' });
 
   const actorName = req.user?.name || 'System';
 
   const { data, error } = await supabase
     .from('notifications')
     .insert({
-      user_id: userId || req.user.id,
+      user_id: userId,
       type,
       title,
       description: description || null,

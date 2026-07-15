@@ -106,7 +106,7 @@ export default function Messages() {
       await doSendMessage({ conversationId: activeConv, text });
       refetchConv();
       refetchConvs();
-    } catch {}
+    } catch (err) { console.error('Send message failed:', err); }
   };
 
   return (

@@ -129,7 +129,7 @@ export default function GalawPoints() {
       setCreateForm({ ...emptyPackForm });
       refetchPacks();
       showMsg(`Pack "${createForm.name}" created`);
-    } catch {}
+    } catch (err) { console.error('Create pack failed:', err); }
   };
 
   const handleEditPack = async (e) => {
@@ -144,7 +144,7 @@ export default function GalawPoints() {
       setEditingPack(null);
       refetchPacks();
       showMsg('Pack updated');
-    } catch {}
+    } catch (err) { console.error('Edit pack failed:', err); }
   };
 
   const handleDeletePack = async () => {
@@ -153,7 +153,7 @@ export default function GalawPoints() {
       setDeletingPack(null);
       refetchPacks();
       showMsg(`Pack "${deletingPack.name}" deleted`);
-    } catch {}
+    } catch (err) { console.error('Delete pack failed:', err); }
   };
 
   const handleTogglePack = async () => {
@@ -163,7 +163,7 @@ export default function GalawPoints() {
       setTogglingPack(null);
       refetchPacks();
       showMsg(`Pack "${pack.name}" ${pack.isActive ? 'deactivated' : 'activated'}`);
-    } catch {}
+    } catch (err) { console.error('Toggle pack failed:', err); }
   };
 
   const openEditPack = (pack) => {
@@ -186,7 +186,7 @@ export default function GalawPoints() {
       setIssueForm({ userId: '', points: '', reason: '' });
       refetchTxns();
       showMsg(`Issued ${pts} GP`);
-    } catch {}
+    } catch (err) { console.error('Issue points failed:', err); }
   };
 
   const handleDeduct = async (e) => {
@@ -199,7 +199,7 @@ export default function GalawPoints() {
       setDeductForm({ userId: '', points: '', reason: '' });
       refetchTxns();
       showMsg(`Deducted ${pts} GP`);
-    } catch {}
+    } catch (err) { console.error('Deduct points failed:', err); }
   };
 
   // === Fee config handlers ===
@@ -218,7 +218,7 @@ export default function GalawPoints() {
       setFeeCreateForm({ ...emptyFeeForm });
       refetchFees();
       showMsg(`Fee config "${feeCreateForm.name}" created`);
-    } catch {}
+    } catch (err) { console.error('Create fee config failed:', err); }
   };
 
   const handleEditFee = async (e) => {
@@ -235,7 +235,7 @@ export default function GalawPoints() {
       setEditingFee(null);
       refetchFees();
       showMsg('Fee config updated');
-    } catch {}
+    } catch (err) { console.error('Edit fee config failed:', err); }
   };
 
   const handleDeleteFee = async () => {
@@ -256,7 +256,7 @@ export default function GalawPoints() {
       setActivatingFee(null);
       refetchFees();
       showMsg(`"${activatingFee.name}" is now active`);
-    } catch {}
+    } catch (err) { console.error('Set active fee failed:', err); }
   };
 
   const openEditFee = (cfg) => {
@@ -295,7 +295,7 @@ export default function GalawPoints() {
   ];
 
   const txnCols = [
-    { key: 'id', label: 'ID' },
+    { key: 'id', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.displayId || row.id?.slice(0, 8)}</span> },
     { key: 'userName', label: 'User' },
     { key: 'type', label: 'Type', render: (row) => <StatusBadge status={row.type} /> },
     { key: 'points', label: 'Points', render: (row) => (

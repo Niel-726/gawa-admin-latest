@@ -22,15 +22,15 @@ export default function TransactionDetail() {
   });
 
   const handleReleaseEscrow = async () => {
-    try { await releaseEscrow(id); setModal(null); refetch(); } catch {}
+    try { await releaseEscrow(id); setModal(null); refetch(); } catch (err) { console.error('Release escrow failed:', err); }
   };
 
   const handleProcessRefund = async () => {
-    try { await processRefund(id, {}); setModal(null); refetch(); } catch {}
+    try { await processRefund(id, {}); setModal(null); refetch(); } catch (err) { console.error('Process refund failed:', err); }
   };
 
   const handleApprovePayout = async () => {
-    try { await approvePayout(id); setModal(null); refetch(); } catch {}
+    try { await approvePayout(id); setModal(null); refetch(); } catch (err) { console.error('Approve payout failed:', err); }
   };
 
   if (loading) {

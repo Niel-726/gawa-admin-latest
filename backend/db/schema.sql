@@ -30,7 +30,7 @@ create table if not exists public.profiles (
   verified              boolean not null default false,
   location              text,
   bio                   text,
-  hourly_rate           numeric(10,2),
+  daily_rate            numeric(10,2),
   availability          text check (availability in ('available','busy')) default 'available',
   portfolio_items       jsonb default '[]'::jsonb,
   rating                numeric(3,2) default 0 check (rating >= 0 and rating <= 5),
@@ -119,8 +119,7 @@ create table if not exists public.role_profiles (
   profile_id      uuid primary key default uuid_generate_v4(),
   user_id         uuid not null references public.profiles(id),
   role_type       text not null check (role_type in ('client','talent','contractor','equipment_owner')),
-  following       int default 0,
-  followers       int default 0,
+
   completed_jobs  int default 0,
   average_rating  numeric default 0,
   meta            jsonb default '{}'::jsonb,
@@ -300,6 +299,7 @@ create table if not exists public.transactions (
 -- ---------------------------------------------------------------------------
 create table if not exists public.trust_ledger (
   id                  uuid primary key default uuid_generate_v4(),
+  display_id          text,
   transaction_id      uuid references public.transactions(id),
   user_id             uuid not null references public.profiles(id),
   type                text not null,
@@ -365,6 +365,7 @@ create table if not exists public.galaw_points_packs (
 -- ---------------------------------------------------------------------------
 create table if not exists public.galaw_points_transactions (
   id          uuid primary key default uuid_generate_v4(),
+  display_id  text,
   user_id     uuid not null references public.profiles(id),
   type        text not null check (type in ('purchase','consumed','issued','deducted')),
   points      integer not null,

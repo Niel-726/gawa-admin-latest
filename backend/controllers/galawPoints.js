@@ -1,4 +1,5 @@
 const supabase = require('../db/supabase');
+const { toCamelCase } = require('../utilities/helpers');
 
 async function listPacks(req, res) {
   const { isActive } = req.query;
@@ -142,7 +143,7 @@ async function listPointsTransactions(req, res) {
   const { data, error, count } = await query;
   if (error) return res.status(500).json({ error: error.message });
   res.json({
-    data,
+    data: (data || []).map(toCamelCase),
     pagination: { total: count, page: +page, limit: +limit, totalPages: Math.ceil(count / +limit) },
   });
 }

@@ -69,6 +69,7 @@ async function listEntries(req, res) {
 
   const enriched = (data || []).map(e => ({
     id: e.id,
+    displayId: e.display_id,
     transactionId: e.transaction_id,
     userId: e.user_id,
     userName: userMap[e.user_id] || e.user_id,
@@ -96,18 +97,19 @@ async function createEntry(req, res) {
   }
 
   // Get the latest balance for running total
-  const { data: latest } = await supabase
-    .from('trust_ledger')
-    .select('balance')
-    .order('created_at', { ascending: false })
-    .limit(1);
+  const [latest, countRes] = await Promise.all([
+    supabase.from('trust_ledger').select('balance').order('created_at', { ascending: false }).limit(1),
+    supabase.from('trust_ledger').select('*', { count: 'exact', head: true }),
+  ]);
 
-  const prevBalance = (latest && latest[0]?.balance) ? Number(latest[0].balance) : 0;
+  const prevBalance = (latest.data && latest.data[0]?.balance) ? Number(latest.data[0].balance) : 0;
   const newBalance = prevBalance + Number(amount);
+  const nextNum = (countRes.count || 0) + 1;
 
   const { data, error } = await supabase
     .from('trust_ledger')
     .insert({
+      display_id: `TL-${String(nextNum).padStart(3, '0')}`,
       transaction_id: transactionId || null,
       user_id: userId,
       type,
@@ -124,6 +126,7 @@ async function createEntry(req, res) {
   res.status(201).json({
     data: {
       id: data.id,
+      displayId: data.display_id,
       transactionId: data.transaction_id,
       userId: data.user_id,
       type: data.type,
@@ -165,6 +168,7 @@ async function releaseHeldFunds(req, res) {
   res.json({
     data: {
       id: data.id,
+      displayId: data.display_id,
       transactionId: data.transaction_id,
       userId: data.user_id,
       type: data.type,

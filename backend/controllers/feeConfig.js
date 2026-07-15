@@ -1,4 +1,5 @@
 const supabase = require('../db/supabase');
+const { toCamelCase } = require('../utilities/helpers');
 
 async function listConfigs(req, res) {
   const { data, error } = await supabase
@@ -7,19 +8,7 @@ async function listConfigs(req, res) {
     .order('created_at', { ascending: false });
 
   if (error) return res.status(500).json({ error: error.message });
-  res.json({
-    data: data.map(c => ({
-      ...c,
-      proposalGpCost: c.proposal_gp_cost,
-      platformFeePercent: c.platform_fee_percent,
-      gpConversionRate: c.gp_conversion_rate,
-      listingFee: c.listing_fee,
-      rentalCommission: c.rental_commission,
-      isActive: c.is_active,
-      createdAt: c.created_at,
-      updatedAt: c.updated_at,
-    })),
-  });
+  res.json({ data: (data || []).map(toCamelCase) });
 }
 
 async function getActiveConfig(req, res) {
@@ -30,18 +19,7 @@ async function getActiveConfig(req, res) {
     .maybeSingle();
 
   if (error || !data) return res.status(404).json({ error: 'No active fee configuration found' });
-  res.json({
-    data: {
-      ...data,
-      proposalGpCost: data.proposal_gp_cost,
-      platformFeePercent: data.platform_fee_percent,
-      gpConversionRate: data.gp_conversion_rate,
-      listingFee: data.listing_fee,
-      rentalCommission: data.rental_commission,
-      isActive: data.is_active,
-      createdAt: data.created_at,
-    },
-  });
+  res.json({ data: toCamelCase(data) });
 }
 
 async function createConfig(req, res) {
@@ -67,19 +45,7 @@ async function createConfig(req, res) {
     .single();
 
   if (error) return res.status(500).json({ error: error.message });
-  res.status(201).json({
-    data: {
-      ...data,
-      proposalGpCost: data.proposal_gp_cost,
-      platformFeePercent: data.platform_fee_percent,
-      gpConversionRate: data.gp_conversion_rate,
-      listingFee: data.listing_fee,
-      rentalCommission: data.rental_commission,
-      isActive: data.is_active,
-      createdAt: data.created_at,
-    },
-    message: 'Fee configuration created',
-  });
+  res.status(201).json({ data: toCamelCase(data), message: 'Fee configuration created' });
 }
 
 async function updateConfig(req, res) {
@@ -101,19 +67,7 @@ async function updateConfig(req, res) {
     .single();
 
   if (error || !data) return res.status(404).json({ error: 'Fee configuration not found' });
-  res.json({
-    data: {
-      ...data,
-      proposalGpCost: data.proposal_gp_cost,
-      platformFeePercent: data.platform_fee_percent,
-      gpConversionRate: data.gp_conversion_rate,
-      listingFee: data.listing_fee,
-      rentalCommission: data.rental_commission,
-      isActive: data.is_active,
-      createdAt: data.created_at,
-    },
-    message: 'Fee configuration updated',
-  });
+  res.json({ data: toCamelCase(data), message: 'Fee configuration updated' });
 }
 
 async function deleteConfig(req, res) {
@@ -151,19 +105,7 @@ async function setActiveConfig(req, res) {
     .single();
 
   if (error) return res.status(500).json({ error: error.message });
-  res.json({
-    data: {
-      ...data,
-      proposalGpCost: data.proposal_gp_cost,
-      platformFeePercent: data.platform_fee_percent,
-      gpConversionRate: data.gp_conversion_rate,
-      listingFee: data.listing_fee,
-      rentalCommission: data.rental_commission,
-      isActive: data.is_active,
-      createdAt: data.created_at,
-    },
-    message: 'Active fee configuration updated',
-  });
+  res.json({ data: toCamelCase(data), message: 'Active fee configuration updated' });
 }
 
 module.exports = { listConfigs, getActiveConfig, createConfig, updateConfig, deleteConfig, setActiveConfig };

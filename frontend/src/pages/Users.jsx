@@ -34,7 +34,7 @@ export default function Users() {
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState({ role: '', status: '' });
 
-  const { data: users, loading, error } = useApiData(() => listUsers({ limit: 100 }), [], {
+  const { data: users, loading, error } = useApiData(() => listUsers({ limit: 100, search: search || undefined }), [search], {
     defaultValue: [],
     transform: (r) => r?.data ?? r ?? [],
   });

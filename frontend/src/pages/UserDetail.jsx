@@ -10,6 +10,7 @@ import * as transactionsApi from '../api/transactions';
 import * as jobsApi from '../api/jobs';
 import * as listingsApi from '../api/listings';
 import * as disputesApi from '../api/disputes';
+import * as proposalsApi from '../api/proposals';
 import * as assessmentsApi from '../api/assessments';
 import * as assessmentAttemptsApi from '../api/assessmentAttempts';
 import { formatDate, formatDateTime, formatCurrency, getInitials, capitalizeWords, timeAgo } from '../utils/helpers';
@@ -19,7 +20,7 @@ import Tabs from '../components/common/Tabs';
 import NotesPanel from '../components/common/NotesPanel';
 import ConfirmModal from '../components/common/ConfirmModal';
 import DataTable from '../components/common/DataTable';
-import { Mail, Phone, Star, PhilippinePeso, Ban, RotateCcw, Flag, MapPin, ClipboardCheck, RefreshCw, Award, XCircle } from 'lucide-react';
+import { Mail, Phone, Star, PhilippinePeso, Ban, RotateCcw, Flag, MapPin, ClipboardCheck, RefreshCw, Award, XCircle, Gavel } from 'lucide-react';
 
 export default function UserDetail() {
   const { id } = useParams();
@@ -33,8 +34,18 @@ export default function UserDetail() {
     transform: (r) => r?.data ?? r,
   });
   const [doAddNote] = useMutation(notesApi.add);
-  const { data: userTransactions } = useApiData(() => transactionsApi.list({ userId: id, limit: 50 }), [id]);
-  const { data: userJobs } = useApiData(() => jobsApi.list({ userId: id, limit: 50 }), [id]);
+  const { data: userTransactions } = useApiData(() => transactionsApi.list({ userId: id, limit: 50 }), [id], {
+    defaultValue: [],
+    transform: (r) => r?.data ?? r ?? [],
+  });
+  const { data: userJobs } = useApiData(() => {
+    if (!user) return Promise.resolve([]);
+    if (user.role === 'client') return jobsApi.list({ userId: id, limit: 50 });
+    return proposalsApi.listByUser(id);
+  }, [id, user?.role], {
+    defaultValue: [],
+    transform: (r) => r?.data ?? r ?? [],
+  });
   const { data: userListings } = useApiData(
     () => listingsApi.list({ ownerId: id, limit: 50 }),
     [id],
@@ -118,7 +129,7 @@ export default function UserDetail() {
       } else return;
       addNotification('moderation_decision', 'User Action Applied', `Action: ${action} applied to ${user.name}`, `/users/${user.id}`);
       refetch();
-    } catch {}
+    } catch (err) { console.error('User action failed:', err); }
     setShowConfirm(null);
     setSuspensionDays(7);
     setSuspensionReason('');
@@ -157,12 +168,23 @@ export default function UserDetail() {
     { label: 'Flag Account', action: 'flag', permission: 'flagUser', show: true },
   ];
 
-  const jobColumns = [
+  const clientJobColumns = [
+    { key: 'displayId', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.displayId || row.id?.slice(0, 8)}</span> },
     { key: 'title', label: 'Job', render: (row) => <span className="cell-link" onClick={() => navigate(`/jobs/${row.id}`)}>{row.title}</span> },
     { key: 'type', label: 'Type' },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
     { key: 'budget', label: 'Budget', render: (row) => formatCurrency(row.budget) },
     { key: 'createdAt', label: 'Created', render: (row) => formatDate(row.createdAt) },
+  ];
+
+  const proposalColumns = [
+    { key: 'jobDisplayId', label: 'Job ID', render: (row) => <span className="text-xs text-muted font-mono">{row.job?.displayId || row.jobId?.slice(0, 8)}</span> },
+    { key: 'jobTitle', label: 'Job Title', render: (row) => <span className="cell-link" onClick={() => navigate(`/jobs/${row.jobId}`)}>{row.job?.title}</span> },
+    { key: 'amount', label: 'Proposed Amount', render: (row) => formatCurrency(row.amount) },
+    { key: 'status', label: 'Proposal Status', render: (row) => <StatusBadge status={row.status} /> },
+    { key: 'jobStatus', label: 'Job Status', render: (row) => <StatusBadge status={row.job?.status || 'unknown'} /> },
+    { key: 'galawPointsUsed', label: 'GP Used', render: (row) => row.galawPointsUsed ?? '-' },
+    { key: 'submittedAt', label: 'Submitted', render: (row) => formatDate(row.submittedAt) },
   ];
 
   return (
@@ -236,8 +258,8 @@ export default function UserDetail() {
                 <div className="detail-field"><div className="detail-label">Verified</div><div className="detail-value">{user.verified ? 'Yes' : 'No'}</div></div>
                 <div className="detail-field"><div className="detail-label">Joined</div><div className="detail-value">{formatDate(user.joinedAt)}</div></div>
                 <div className="detail-field"><div className="detail-label">Rating</div><div className="detail-value">{user.rating || 'N/A'} / 5.0</div></div>
-                <div className="detail-field"><div className="detail-label">Total Jobs</div><div className="detail-value">{user.totalJobs}</div></div>
-                <div className="detail-field"><div className="detail-label">Galaw Points</div><div className="detail-value">{user.galawPoints}</div></div>
+                <div className="detail-field"><div className="detail-label">Total Jobs</div><div className="detail-value">{user.totalJobs ?? '-'}</div></div>
+                <div className="detail-field"><div className="detail-label">Galaw Points</div><div className="detail-value">{user.galawPoints ?? 0}</div></div>
                 <div className="detail-field"><div className="detail-label">Flags</div><div className="detail-value">{user.flags}</div></div>
               </div>
               {user.skills?.length > 0 && (
@@ -255,7 +277,11 @@ export default function UserDetail() {
         {activeTab === 'jobs' && (
           <div className="card">
             <div className="card-body p-0">
-              <DataTable columns={jobColumns} data={userJobs} emptyMessage="No jobs found for this user." pageSize={5} />
+              {user?.role === 'client' ? (
+                <DataTable columns={clientJobColumns} data={userJobs} emptyMessage="No jobs posted." pageSize={5} />
+              ) : (
+                <DataTable columns={proposalColumns} data={userJobs} emptyMessage="No proposals found." pageSize={5} />
+              )}
             </div>
           </div>
         )}
@@ -265,7 +291,7 @@ export default function UserDetail() {
             <div className="card-body p-0">
               <DataTable
                 columns={[
-                  { key: 'title', label: 'Listing', render: (row) => <span className="cell-link">{row.title}</span> },
+                  { key: 'title', label: 'Listing', render: (row) => <span className="cell-link" onClick={() => navigate(`/listings/${row.id}`)}>{row.title}</span> },
                   { key: 'displayId', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.displayId || row.id?.slice(0, 8)}</span> },
                   { key: 'category', label: 'Category' },
                   { key: 'dailyRate', label: 'Daily Rate', render: (row) => formatCurrency(row.dailyRate) },
@@ -293,6 +319,27 @@ export default function UserDetail() {
                 ]}
                 data={userTransactions}
                 emptyMessage="No transactions found."
+                pageSize={5}
+              />
+            </div>
+          </div>
+        )}
+
+        {activeTab === 'disputes' && (
+          <div className="card">
+            <div className="card-body p-0">
+              <DataTable
+                columns={[
+                  { key: 'id', label: 'ID', render: (row) => <span className="text-xs font-mono">{row.id?.slice(0, 8)}</span> },
+                  { key: 'type', label: 'Type', render: (row) => <StatusBadge status={row.type} /> },
+                  { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
+                  { key: 'severity', label: 'Severity', render: (row) => <StatusBadge status={row.severity} /> },
+                  { key: 'reporterName', label: 'Reporter' },
+                  { key: 'respondentName', label: 'Respondent' },
+                  { key: 'createdAt', label: 'Date', render: (row) => formatDate(row.createdAt) },
+                ]}
+                data={userDisputes}
+                emptyMessage="No disputes found for this user."
                 pageSize={5}
               />
             </div>
@@ -444,7 +491,7 @@ export default function UserDetail() {
                     await doAddNote(user.id, note.text);
                     addNotification('moderation_decision', 'Note Added', `Note added to ${user.name}`, `/users/${user.id}`);
                     refetch();
-                  } catch {}
+                  } catch (err) { console.error('Add note failed:', err); }
                 }}
               />
             </div>
@@ -666,7 +713,7 @@ export default function UserDetail() {
                     setOverrideReason('');
                     refetchAttempts();
                     refetchOverrides();
-                  } catch {}
+                  } catch (err) { console.error('Grant override failed:', err); }
                   setProcessingOverride(false);
                 }}
               >

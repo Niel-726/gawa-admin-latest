@@ -38,9 +38,6 @@ router.use('/skills', require('./skills'));
 router.use('/assessments-tests', require('./assessmentsTests'));
 router.use('/wallets', require('./wallets'));
 
-// Schema cleanup routes (migration 004 — merged tables)
-router.use('/role-profiles', require('./roleProfiles'));
-
 router.get('/health', (req, res) => {
   res.json({ status: 'ok', service: 'GAWA Admin API', version: '1.0.0', timestamp: new Date().toISOString() });
 });

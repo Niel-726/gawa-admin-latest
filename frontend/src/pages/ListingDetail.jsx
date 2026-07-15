@@ -56,7 +56,7 @@ export default function ListingDetail() {
       if (action === 'flag') await flagListing(id);
       else if (action === 'remove') await removeListing(id);
       refetch();
-    } catch {}
+    } catch (err) { console.error('Listing action failed:', err); }
     setShowConfirm(null);
   };
 

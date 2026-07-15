@@ -59,10 +59,10 @@ export default function Verification() {
 
   const handleApprove = async (v) => {
     try {
-      await doApprove(v.id, { reviewerId: currentUser?.id });
+      await doApprove(v.id, {});
       addNotification('verification_approved', 'Verification Approved', `Verification approved for ${v.userName}`, `/users/${v.userId}`);
       refetch();
-    } catch {}
+    } catch (err) { console.error('Approve verification failed:', err); }
   };
 
   const handleReject = (v) => {
@@ -72,12 +72,12 @@ export default function Verification() {
   const confirmReject = async () => {
     if (!rejectDialog || !rejectReason.trim()) return;
     try {
-      await doReject(rejectDialog.id, { reviewerId: currentUser?.id, remarks: rejectReason.trim() });
+      await doReject(rejectDialog.id, { remarks: rejectReason.trim() });
       addNotification('verification_rejected', 'Verification Rejected', `Verification rejected for ${rejectDialog.userName}: ${rejectReason}`, `/users/${rejectDialog.userId}`);
       setRejectDialog(null);
       setRejectReason('');
       refetch();
-    } catch {}
+    } catch (err) { console.error('Reject verification failed:', err); }
   };
 
   return (

@@ -11,10 +11,11 @@ async function enrichJobs(jobs) {
     if (j.category_id) categoryIds.add(j.category_id);
   });
 
-  const [userRes, catRes, skillsRes] = await Promise.all([
+  const [userRes, catRes, skillsRes, proposalRes] = await Promise.all([
     userIds.size > 0 ? supabase.from('profiles').select('id, name').in('id', [...userIds]) : { data: [] },
     categoryIds.size > 0 ? supabase.from('categories').select('id, name').in('id', [...categoryIds]) : { data: [] },
     jobIds.length > 0 ? supabase.from('entity_skills').select('entity_id, skills(skill_name)').eq('entity_type', 'job').in('entity_id', jobIds) : { data: [] },
+    jobIds.length > 0 ? supabase.from('proposals').select('job_id').in('job_id', jobIds) : { data: [] },
   ]);
 
   const userMap = {};
@@ -26,23 +27,39 @@ async function enrichJobs(jobs) {
     if (!skillsByJob[es.entity_id]) skillsByJob[es.entity_id] = [];
     if (es.skills?.skill_name) skillsByJob[es.entity_id].push(es.skills.skill_name);
   });
+  const propCount = {};
+  (proposalRes.data || []).forEach(p => { propCount[p.job_id] = (propCount[p.job_id] || 0) + 1; });
 
   return jobs.map(j => ({
     ...toCamelCase(j),
     clientName: userMap[j.client_id] || j.client_id,
     category: catMap[j.category_id] || j.category_id,
     skills: skillsByJob[j.id] || [],
+    proposalCount: propCount[j.id] || 0,
   }));
 }
 
 async function listJobs(req, res) {
-  const { page = 1, limit = 20, status, clientId, search, type } = req.query;
+  const { page = 1, limit = 20, status, clientId, search, type, participantId } = req.query;
   const offset = (Math.max(1, +page) - 1) * +limit;
 
   let query = supabase.from('jobs').select('*', { count: 'exact' });
   if (status) query = query.eq('status', status);
   if (type) query = query.eq('type', type);
-  if (clientId || req.query.userId) query = query.eq('client_id', clientId || req.query.userId);
+  if (participantId) {
+    const { data: proposals } = await supabase
+      .from('proposals')
+      .select('job_id')
+      .eq('talent_id', participantId);
+    const jobIds = [...new Set((proposals || []).map(p => p.job_id))];
+    if (jobIds.length > 0) {
+      query = query.or(`client_id.eq.${participantId},id.in.(${jobIds.join(',')})`);
+    } else {
+      query = query.eq('client_id', participantId);
+    }
+  } else if (clientId || req.query.userId) {
+    query = query.eq('client_id', clientId || req.query.userId);
+  }
   if (search) query = query.or(`title.ilike.%${search}%,description.ilike.%${search}%`);
 
   const { data, error, count } = await query
@@ -183,6 +200,8 @@ async function getJobById(req, res) {
   res.json({
     data: {
       ...enriched[0],
+      proposalCount: (proposals || []).length,
+      acceptedProposalId: acceptedProposal?.id || null,
       proposals: enrichedProposals,
       checkIn,
       tasks: (tasks || []).map(t => ({
