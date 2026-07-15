@@ -10,6 +10,6 @@ router.put('/packs/:id', authenticate, authorize(ROLES.ADMIN), ctrl.updatePack);
 router.delete('/packs/:id', authenticate, authorize(ROLES.ADMIN), ctrl.deletePack);
 router.post('/issue', authenticate, authorize(ROLES.ADMIN), ctrl.issuePoints);
 router.post('/deduct', authenticate, authorize(ROLES.ADMIN), ctrl.deductPoints);
-router.get('/transactions', authenticate, ctrl.listPointsTransactions);
+router.get('/transactions', authenticate, authorize(ROLES.ADMIN, ROLES.CUSTOMER_SUPPORT), ctrl.listPointsTransactions);
 
 module.exports = router;

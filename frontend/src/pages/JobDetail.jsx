@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { useNotifications } from '../context/NotificationContext';
 import { usePermissions } from '../utils/permissions';
 import { useApiData, useMutation } from '../utils/useApiData';
-import { getById as getJobById, flag as flagJob, remove as removeJob } from '../api/jobs';
+import { getById as getJobById, flag as flagJob, remove as removeJob, checkIn as checkInJob } from '../api/jobs';
 import * as entityNotesApi from '../api/entityNotes';
 import { formatDate, formatCurrency } from '../utils/helpers';
 import Header from '../components/layout/Header';
@@ -63,6 +63,8 @@ export default function JobDetail() {
   const tasks = job.tasks || [];
   const allTasksDone = tasks.length > 0 && tasks.every((t) => t.status === 'completed');
   const taskProgress = tasks.length > 0 ? Math.round((tasks.filter((t) => t.status === 'completed').length / tasks.length) * 100) : 0;
+  const checkIn = job.checkIn || null;
+  const isCheckedIn = !!checkIn;
 
   const handleAction = async (action) => {
     try {
@@ -231,6 +233,39 @@ export default function JobDetail() {
                   )}
                 </div>
                 <div className="card-body">
+                  {acceptedProp && (
+                    <div style={{ marginBottom: '0.75rem', padding: '0.625rem 0.75rem', background: 'var(--color-surface)', borderRadius: 'var(--radius-md)', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <div style={{ width: 8, height: 8, borderRadius: '50%', background: isCheckedIn ? 'var(--color-success)' : 'var(--color-warning)' }} />
+                        <span style={{ fontSize: 13, fontWeight: 500 }}>
+                          {isCheckedIn ? 'Checked in' : 'Not checked in'}
+                        </span>
+                        {isCheckedIn && (
+                          <span style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
+                            at {new Date(checkIn.checkedInAt).toLocaleString()}
+                          </span>
+                        )}
+                      </div>
+                      {!isCheckedIn && (
+                        <button
+                          className="btn btn-accent btn-sm"
+                          onClick={async () => {
+                            try {
+                              await checkInJob(id, { proposalId: acceptedProp.id });
+                              refetch();
+                            } catch {}
+                          }}
+                        >
+                          Check In
+                        </button>
+                      )}
+                    </div>
+                  )}
+                  {!isCheckedIn && acceptedProp && tasks.length > 0 && (
+                    <div style={{ marginBottom: '0.75rem', fontSize: 12, color: 'var(--color-text-muted)', fontStyle: 'italic' }}>
+                      Tasks are read-only until the talent checks in.
+                    </div>
+                  )}
                   {tasks.length === 0 ? (
                     <div className="empty-state"><div className="empty-state-text">No tasks configured for this job.</div></div>
                   ) : (
@@ -239,7 +274,7 @@ export default function JobDetail() {
                         <div style={{ width: `${taskProgress}%`, height: '100%', background: taskProgress === 100 ? 'var(--color-success)' : 'var(--color-accent)', borderRadius: 'var(--radius-md)', transition: 'width 0.3s' }} />
                       </div>
                       {tasks.map((task) => (
-                        <div key={task.id} className="task-card">
+                        <div key={task.id} className="task-card" style={{ opacity: !isCheckedIn && acceptedProp ? 0.5 : 1 }}>
                           <div className="task-card-left">
                             <div className={`task-status-icon ${task.status === 'completed' ? 'done' : task.status === 'in-progress' ? 'active' : ''}`}>
                               {task.status === 'completed' ? <Check size={14} /> : <div style={{ width: 8, height: 8, borderRadius: '50%', background: task.status === 'in-progress' ? 'var(--color-warning)' : 'var(--color-border)' }} />}

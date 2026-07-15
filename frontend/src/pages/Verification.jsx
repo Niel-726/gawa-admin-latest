@@ -28,6 +28,8 @@ export default function Verification() {
   const [tab, setTab] = useState('pending');
   const [search, setSearch] = useState('');
   const [selected, setSelected] = useState(null);
+  const [rejectDialog, setRejectDialog] = useState(null);
+  const [rejectReason, setRejectReason] = useState('');
 
   const { data: verifications, refetch } = useApiData(() => listVerifications({ limit: 100 }), [], {
     defaultValue: [],
@@ -63,15 +65,19 @@ export default function Verification() {
     } catch {}
   };
 
-  const handleReject = async (v) => {
-    const reason = prompt('Enter rejection reason:');
-    if (reason) {
-      try {
-        await doReject(v.id, { reviewerId: currentUser?.id, remarks: reason });
-        addNotification('verification_rejected', 'Verification Rejected', `Verification rejected for ${v.userName}: ${reason}`, `/users/${v.userId}`);
-        refetch();
-      } catch {}
-    }
+  const handleReject = (v) => {
+    setRejectDialog(v);
+  };
+
+  const confirmReject = async () => {
+    if (!rejectDialog || !rejectReason.trim()) return;
+    try {
+      await doReject(rejectDialog.id, { reviewerId: currentUser?.id, remarks: rejectReason.trim() });
+      addNotification('verification_rejected', 'Verification Rejected', `Verification rejected for ${rejectDialog.userName}: ${rejectReason}`, `/users/${rejectDialog.userId}`);
+      setRejectDialog(null);
+      setRejectReason('');
+      refetch();
+    } catch {}
   };
 
   return (
@@ -140,6 +146,34 @@ export default function Verification() {
           </div>
         )}
       </DetailPanel>
+
+      {rejectDialog && (
+        <div className="modal-overlay" onClick={() => { setRejectDialog(null); setRejectReason(''); }}>
+          <div className="modal" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <h3>Reject Verification</h3>
+              <button className="modal-close" onClick={() => { setRejectDialog(null); setRejectReason(''); }}><span style={{ fontSize: 18 }}>×</span></button>
+            </div>
+            <div className="modal-body">
+              <p style={{ color: 'var(--color-text-muted)', lineHeight: 1.6, marginBottom: 12 }}>
+                Enter rejection reason for <strong>{rejectDialog.userName}</strong>:
+              </p>
+              <textarea
+                className="input"
+                style={{ width: '100%', minHeight: 80, resize: 'vertical' }}
+                value={rejectReason}
+                onChange={(e) => setRejectReason(e.target.value)}
+                placeholder="Rejection reason..."
+                autoFocus
+              />
+            </div>
+            <div className="modal-footer">
+              <button className="btn btn-outline" onClick={() => { setRejectDialog(null); setRejectReason(''); }}>Cancel</button>
+              <button className="btn btn-danger" onClick={confirmReject} disabled={!rejectReason.trim()}>Reject</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -142,7 +142,7 @@ async function setActiveConfig(req, res) {
 
   if (!target) return res.status(404).json({ error: 'Fee configuration not found' });
 
-  await supabase.from('fee_configs').update({ is_active: false }).neq('id', 'none');
+  await supabase.from('fee_configs').update({ is_active: false }).neq('id', req.params.id);
   const { data, error } = await supabase
     .from('fee_configs')
     .update({ is_active: true })

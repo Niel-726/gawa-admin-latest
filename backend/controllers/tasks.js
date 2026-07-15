@@ -81,6 +81,28 @@ async function updateTaskStatus(req, res) {
     return res.status(400).json({ error: 'Status must be pending, in_progress, or completed' });
   }
 
+  if (status === 'in_progress' || status === 'completed') {
+    const { data: proposals } = await supabase
+      .from('proposals')
+      .select('id')
+      .eq('job_id', req.params.jobId)
+      .eq('status', 'accepted');
+
+    if (proposals && proposals.length > 0) {
+      const proposalIds = proposals.map(p => p.id);
+      const { data: checkIn } = await supabase
+        .from('job_check_ins')
+        .select('id')
+        .in('proposal_id', proposalIds)
+        .eq('job_id', req.params.jobId)
+        .limit(1);
+
+      if (!checkIn || checkIn.length === 0) {
+        return res.status(403).json({ error: 'Talent must check in before tasks can be started or completed' });
+      }
+    }
+  }
+
   const { data, error } = await supabase
     .from('job_tasks')
     .update({ status })

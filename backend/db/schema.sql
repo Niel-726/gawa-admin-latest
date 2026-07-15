@@ -1,6 +1,6 @@
 -- ============================================================================
 -- GAWA Admin — Supabase Database Schema
--- Regenerated to reflect final state after all migrations (001–006).
+-- Regenerated to reflect the current Supabase state after the latest migration set.
 -- Execute this in the Supabase SQL Editor (Dashboard > SQL Editor)
 -- to bootstrap a fresh database.
 -- ============================================================================
@@ -201,86 +201,7 @@ create table if not exists public.proposals (
   submitted_at        timestamptz not null default now()
 );
 
--- ---------------------------------------------------------------------------
--- 13. Job Matches
--- ---------------------------------------------------------------------------
-create table if not exists public.job_matches (
-  job_match_id  uuid primary key default uuid_generate_v4(),
-  job_id        uuid not null references public.jobs(id),
-  proposal_id   uuid not null references public.proposals(id) unique,
-  client_id     uuid not null references public.profiles(id),
-  worker_id     uuid not null references public.profiles(id),
-  agreed_price  numeric,
-  status        text default 'pending',
-  matched_at    timestamptz,
-  completed_at  timestamptz,
-  confirmed_at  timestamptz,
-  updated_at    timestamptz default now(),
-  created_at    timestamptz not null default now()
-);
 
--- ---------------------------------------------------------------------------
--- 14. Check Ins
--- ---------------------------------------------------------------------------
-create table if not exists public.check_ins (
-  check_in_id   uuid primary key default uuid_generate_v4(),
-  job_match_id  uuid not null references public.job_matches(job_match_id),
-  client_id     uuid not null references public.profiles(id),
-  worker_id     uuid not null references public.profiles(id),
-  location_lat  numeric,
-  location_lng  numeric,
-  checked_in_at timestamptz default now(),
-  created_at    timestamptz not null default now()
-);
-
--- ---------------------------------------------------------------------------
--- 15. Job Completion
--- ---------------------------------------------------------------------------
-create table if not exists public.job_completion (
-  job_completion_id     uuid primary key default uuid_generate_v4(),
-  job_match_id          uuid not null references public.job_matches(job_match_id),
-  submitted_by          uuid references public.profiles(id),
-  message               text,
-  supporting_images_url text[],
-  requested_at          timestamptz default now(),
-  confirmed_at          timestamptz,
-  admin_reviewed_at     timestamptz,
-  admin_reviewed_by     uuid references public.profiles(id),
-  created_at            timestamptz not null default now()
-);
-
--- ---------------------------------------------------------------------------
--- 16. Job Payments
--- ---------------------------------------------------------------------------
-create table if not exists public.job_payments (
-  job_payment_id        uuid primary key default uuid_generate_v4(),
-  job_match_id          uuid not null references public.job_matches(job_match_id),
-  client_id             uuid not null references public.profiles(id),
-  worker_id             uuid not null references public.profiles(id),
-  payment_amount        numeric,
-  payment_type          text,
-  payment_method        text,
-  payment_status        text default 'pending',
-  payment_requested_at  timestamptz,
-  payment_confirmed_at  timestamptz,
-  created_at            timestamptz not null default now()
-);
-
--- ---------------------------------------------------------------------------
--- 17. Milestones
--- ---------------------------------------------------------------------------
-create table if not exists public.milestones (
-  milestone_id     uuid primary key default uuid_generate_v4(),
-  job_match_id     uuid not null references public.job_matches(job_match_id),
-  proposal_id      uuid not null references public.proposals(id),
-  milestone_label  text,
-  milestone_order  int default 0,
-  milestone_status text default 'pending',
-  due_date         date,
-  completed_at     timestamptz,
-  updated_at       timestamptz default now(),
-  created_at       timestamptz not null default now()
-);
 
 -- ---------------------------------------------------------------------------
 -- 18. Listings (equipment rentals)
@@ -302,24 +223,7 @@ create table if not exists public.listings (
   created_at    timestamptz not null default now()
 );
 
--- ---------------------------------------------------------------------------
--- 19. Rental Requests
--- ---------------------------------------------------------------------------
-create table if not exists public.rental_requests (
-  rental_request_id uuid primary key default uuid_generate_v4(),
-  listing_id         uuid not null references public.listings(id),
-  owner_id           uuid not null references public.profiles(id),
-  renter_id          uuid not null references public.profiles(id),
-  start_date         date,
-  end_date           date,
-  selected_pricing   text,
-  delivery_fee       numeric default 0,
-  payment_method     text,
-  status             text default 'pending',
-  approved_at        timestamptz,
-  updated_at         timestamptz default now(),
-  created_at         timestamptz not null default now()
-);
+
 
 -- ---------------------------------------------------------------------------
 -- 20. Rentals
@@ -354,38 +258,7 @@ create table if not exists public.return_records (
   created_at            timestamptz not null default now()
 );
 
--- ---------------------------------------------------------------------------
--- 22. Rental Payments
--- ---------------------------------------------------------------------------
-create table if not exists public.rental_payments (
-  rental_payment_id   uuid primary key default uuid_generate_v4(),
-  rental_id           uuid not null references public.rentals(id),
-  client_id           uuid not null references public.profiles(id),
-  owner_id            uuid not null references public.profiles(id),
-  payment_amount      numeric,
-  payment_type        text,
-  payment_method      text,
-  payment_status      text default 'pending',
-  payment_requested_at timestamptz,
-  payment_confirmed_at timestamptz,
-  created_at          timestamptz not null default now()
-);
 
--- ---------------------------------------------------------------------------
--- 23. Security Deposits
--- ---------------------------------------------------------------------------
-create table if not exists public.security_deposits (
-  security_deposit_id uuid primary key default uuid_generate_v4(),
-  rental_request_id    uuid not null references public.rental_requests(rental_request_id),
-  payer_id             uuid not null references public.profiles(id),
-  amount               numeric not null default 0,
-  status               text default 'held',
-  payment_method       text,
-  paid_at              timestamptz,
-  released_at          timestamptz,
-  released_to          uuid references public.profiles(id),
-  created_at           timestamptz not null default now()
-);
 
 -- ---------------------------------------------------------------------------
 -- 24. Wallets
@@ -436,18 +309,14 @@ create table if not exists public.trust_ledger (
   release_date        timestamptz,
   release_condition   text,
   notes               text,
-  rental_payment_id   uuid references public.rental_payments(rental_payment_id),
-  security_deposit_id uuid references public.security_deposits(security_deposit_id),
+
   direction           text,
   running_balance     numeric,
   created_at          timestamptz not null default now(),
   updated_at          timestamptz not null default now()
 );
 
--- ---------------------------------------------------------------------------
--- Add FK: proposals → job_completion (deferred due to circular dependency)
--- ---------------------------------------------------------------------------
-alter table public.proposals add column if not exists job_completion_id uuid references public.job_completion(job_completion_id);
+
 
 -- ---------------------------------------------------------------------------
 -- 27. Fee Configurations
@@ -756,9 +625,50 @@ create table if not exists public.job_tasks (
   amount      numeric(10,2),
   deadline    timestamptz,
   proof_files text[],
-  milestone_id uuid references public.milestones(milestone_id),
+
   created_at  timestamptz not null default now()
 );
+
+-- ---------------------------------------------------------------------------
+-- 45. Job Check-Ins
+-- ---------------------------------------------------------------------------
+create table if not exists public.job_check_ins (
+  id            uuid primary key default uuid_generate_v4(),
+  proposal_id   uuid not null references public.proposals(id) on delete cascade,
+  job_id        uuid not null references public.jobs(id) on delete cascade,
+  user_id       uuid not null references public.profiles(id),
+  location_lat  numeric,
+  location_lng  numeric,
+  device_info   text,
+  ip_address    text,
+  checked_in_at timestamptz not null default now(),
+  created_at    timestamptz not null default now()
+);
+
+create index if not exists idx_job_check_ins_proposal on public.job_check_ins(proposal_id);
+create index if not exists idx_job_check_ins_job     on public.job_check_ins(job_id);
+create index if not exists idx_job_check_ins_user    on public.job_check_ins(user_id);
+
+-- ---------------------------------------------------------------------------
+-- 46. Rental Check-Ins
+-- ---------------------------------------------------------------------------
+create table if not exists public.rental_check_ins (
+  id            uuid primary key default uuid_generate_v4(),
+  rental_id     uuid not null references public.rentals(id) on delete cascade,
+  user_id       uuid not null references public.profiles(id),
+  type          text not null check (type in ('receive','return')),
+  location_lat  numeric,
+  location_lng  numeric,
+  device_info   text,
+  ip_address    text,
+  notes         text,
+  checked_in_at timestamptz not null default now(),
+  created_at    timestamptz not null default now()
+);
+
+create index if not exists idx_rental_check_ins_rental on public.rental_check_ins(rental_id);
+create index if not exists idx_rental_check_ins_user   on public.rental_check_ins(user_id);
+create index if not exists idx_rental_check_ins_type   on public.rental_check_ins(type);
 
 -- ---------------------------------------------------------------------------
 -- Indexes for tables with RLS (created inline for self-contained tables above)
@@ -772,38 +682,16 @@ create index if not exists idx_role_profiles_role_type on public.role_profiles(r
 create index if not exists idx_skills_name            on public.skills(skill_name);
 create index if not exists idx_entity_skills_entity   on public.entity_skills(entity_id, entity_type);
 create index if not exists idx_entity_skills_skill    on public.entity_skills(skill_id);
-create index if not exists idx_job_matches_job        on public.job_matches(job_id);
-create index if not exists idx_job_matches_proposal   on public.job_matches(proposal_id);
-create index if not exists idx_job_matches_client     on public.job_matches(client_id);
-create index if not exists idx_job_matches_worker     on public.job_matches(worker_id);
-create index if not exists idx_job_matches_status     on public.job_matches(status);
-create index if not exists idx_check_ins_match        on public.check_ins(job_match_id);
-create index if not exists idx_check_ins_client       on public.check_ins(client_id);
-create index if not exists idx_check_ins_worker       on public.check_ins(worker_id);
-create index if not exists idx_job_completion_match   on public.job_completion(job_match_id);
-create index if not exists idx_job_completion_admin   on public.job_completion(admin_reviewed_by);
-create index if not exists idx_job_payments_match     on public.job_payments(job_match_id);
-create index if not exists idx_job_payments_client    on public.job_payments(client_id);
-create index if not exists idx_job_payments_worker    on public.job_payments(worker_id);
-create index if not exists idx_job_payments_status    on public.job_payments(payment_status);
+
 create index if not exists idx_listings_owner         on public.listings(owner_id);
 create index if not exists idx_listings_status        on public.listings(status);
-create index if not exists idx_rental_requests_listing on public.rental_requests(listing_id);
-create index if not exists idx_rental_requests_owner  on public.rental_requests(owner_id);
-create index if not exists idx_rental_requests_renter on public.rental_requests(renter_id);
-create index if not exists idx_rental_requests_status on public.rental_requests(status);
+
 create index if not exists idx_rentals_listing        on public.rentals(listing_id);
 create index if not exists idx_rentals_renter         on public.rentals(renter_id);
 create index if not exists idx_rentals_status         on public.rentals(status);
 create index if not exists idx_return_records_rental  on public.return_records(rental_id);
 create index if not exists idx_return_records_renter  on public.return_records(renter_id);
-create index if not exists idx_rental_payments_rental on public.rental_payments(rental_id);
-create index if not exists idx_rental_payments_client on public.rental_payments(client_id);
-create index if not exists idx_rental_payments_owner  on public.rental_payments(owner_id);
-create index if not exists idx_rental_payments_status on public.rental_payments(payment_status);
-create index if not exists idx_security_deposits_request on public.security_deposits(rental_request_id);
-create index if not exists idx_security_deposits_payer   on public.security_deposits(payer_id);
-create index if not exists idx_security_deposits_status  on public.security_deposits(status);
+
 create index if not exists idx_wallets_user            on public.wallets(user_id);
 create index if not exists idx_profiles_email          on public.profiles(email);
 create index if not exists idx_profiles_role           on public.profiles(role);
@@ -814,7 +702,7 @@ create index if not exists idx_jobs_category           on public.jobs(category_i
 create index if not exists idx_proposals_job           on public.proposals(job_id);
 create index if not exists idx_proposals_talent        on public.proposals(talent_id);
 create index if not exists idx_proposals_status        on public.proposals(status);
-create index if not exists idx_proposals_job_completion on public.proposals(job_completion_id);
+
 create index if not exists idx_transactions_user       on public.transactions(user_id);
 create index if not exists idx_transactions_type       on public.transactions(type);
 create index if not exists idx_transactions_status     on public.transactions(status);
@@ -851,7 +739,7 @@ create index if not exists idx_notifications_read             on public.notifica
 create index if not exists idx_notifications_created          on public.notifications(created_at desc);
 create index if not exists idx_job_tasks_job                  on public.job_tasks(job_id);
 create index if not exists idx_job_tasks_status               on public.job_tasks(status);
-create index if not exists idx_job_tasks_milestone            on public.job_tasks(milestone_id);
+
 
 
 -- ============================================================================
@@ -1066,7 +954,7 @@ begin
         else new.status
       end,
       case
-        when new.type = 'job_payment' and new.status in ('escrow', 'held') then 'job_completion'
+        when new.type = 'job_payment' and new.status in ('escrow', 'held') then 'job'
         when new.type = 'rental_payment' and new.status in ('escrow', 'held') then 'rental_completion'
         else null
       end,
@@ -1233,44 +1121,7 @@ create policy "Staff can update proposals"
   on public.proposals for update
   using (public.is_staff());
 
--- Job Matches
-alter table public.job_matches enable row level security;
-create policy "Staff can read job matches"
-  on public.job_matches for select
-  using (public.is_staff());
-create policy "Staff can update job matches"
-  on public.job_matches for update
-  using (public.is_staff());
-create policy "Staff can insert job matches"
-  on public.job_matches for insert
-  with check (public.is_staff());
 
--- Check Ins
-alter table public.check_ins enable row level security;
-create policy "Staff can read check ins"
-  on public.check_ins for select
-  using (public.is_staff());
-create policy "Staff can manage check ins"
-  on public.check_ins for all
-  using (public.is_staff());
-
--- Job Completion
-alter table public.job_completion enable row level security;
-create policy "Staff can read job completion"
-  on public.job_completion for select
-  using (public.is_staff());
-create policy "Staff can manage job completion"
-  on public.job_completion for all
-  using (public.is_staff());
-
--- Job Payments
-alter table public.job_payments enable row level security;
-create policy "Staff can read job payments"
-  on public.job_payments for select
-  using (public.is_staff());
-create policy "Staff can manage job payments"
-  on public.job_payments for all
-  using (public.is_staff());
 
 -- Listings
 alter table public.listings enable row level security;
@@ -1281,14 +1132,7 @@ create policy "Staff can update listings"
   on public.listings for update
   using (public.is_staff());
 
--- Rental Requests
-alter table public.rental_requests enable row level security;
-create policy "Staff can read rental requests"
-  on public.rental_requests for select
-  using (public.is_staff());
-create policy "Staff can manage rental requests"
-  on public.rental_requests for all
-  using (public.is_staff());
+
 
 -- Rentals
 alter table public.rentals enable row level security;
@@ -1308,23 +1152,7 @@ create policy "Staff can manage return records"
   on public.return_records for all
   using (public.is_staff());
 
--- Rental Payments
-alter table public.rental_payments enable row level security;
-create policy "Staff can read rental payments"
-  on public.rental_payments for select
-  using (public.is_staff());
-create policy "Staff can manage rental payments"
-  on public.rental_payments for all
-  using (public.is_staff());
 
--- Security Deposits
-alter table public.security_deposits enable row level security;
-create policy "Staff can read security deposits"
-  on public.security_deposits for select
-  using (public.is_staff());
-create policy "Staff can manage security deposits"
-  on public.security_deposits for all
-  using (public.is_staff());
 
 -- Transactions
 alter table public.transactions enable row level security;
@@ -1542,11 +1370,25 @@ create policy "Staff can manage job tasks"
   on public.job_tasks for all
   using (public.is_staff());
 
--- Milestones
-alter table public.milestones enable row level security;
-create policy "Staff can read milestones"
-  on public.milestones for select
+-- Job Check-Ins
+alter table public.job_check_ins enable row level security;
+create policy "Staff can read job check_ins"
+  on public.job_check_ins for select
   using (public.is_staff());
-create policy "Staff can manage milestones"
-  on public.milestones for all
+create policy "Staff can manage job check_ins"
+  on public.job_check_ins for all
   using (public.is_staff());
+
+-- Rental Check-Ins
+alter table public.rental_check_ins enable row level security;
+create policy "Staff can read rental check_ins"
+  on public.rental_check_ins for select
+  using (public.is_staff());
+create policy "Staff can manage rental check_ins"
+  on public.rental_check_ins for all
+  using (public.is_staff());
+
+grant usage on schema public to authenticated, anon;
+grant all privileges on all tables in schema public to authenticated, anon;
+
+

@@ -30,7 +30,7 @@ async function enrichAssessments(assessments) {
 async function listAssessments(req, res) {
   const { page = 1, limit = 20, userId, categoryId, status } = req.query;
   const offset = (Math.max(1, +page) - 1) * +limit;
-  let query = supabase.from('assessments').select('*', { count: 'exact' });
+  let query = supabase.from('assessments').select('id, user_id, category_id, status, score, total_points, is_passed, started_at, completed_at, last_taken_at', { count: 'exact' });
   if (userId) query = query.eq('user_id', userId);
   if (categoryId) query = query.eq('category_id', categoryId);
   if (status) query = query.eq('status', status);
@@ -47,7 +47,7 @@ async function listAssessments(req, res) {
 async function getAssessmentById(req, res) {
   const { data: a, error } = await supabase
     .from('assessments')
-    .select('*')
+    .select('id, user_id, category_id, status, score, total_points, is_passed, started_at, completed_at, last_taken_at')
     .eq('id', req.params.id)
     .single();
 

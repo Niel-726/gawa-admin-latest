@@ -82,15 +82,117 @@ async function releaseDeposit(req, res) {
   res.json({ data: enriched[0], message: 'Deposit released' });
 }
 
-async function deductDeposit(req, res) {
-  const { amount, reason } = req.body;
+async function receiveEquipment(req, res) {
+  const { data: rental, error: fetchErr } = await supabase
+    .from('rentals')
+    .select('*')
+    .eq('id', req.params.id)
+    .single();
+
+  if (fetchErr || !rental) return res.status(404).json({ error: 'Rental not found' });
+  if (rental.status !== 'pending') return res.status(400).json({ error: 'Rental must be pending to receive equipment' });
+
+  const { data: checkIn, error: ciErr } = await supabase
+    .from('rental_check_ins')
+    .insert({
+      rental_id: req.params.id,
+      user_id: rental.renter_id,
+      type: 'receive',
+      ip_address: req.ip,
+    })
+    .select()
+    .single();
+
+  if (ciErr) return res.status(500).json({ error: ciErr.message });
 
   const { data, error } = await supabase
     .from('rentals')
-    .update({
-      deposit_status: 'deducted',
-      damage_report: reason || (amount ? `Deposit deducted: ${amount}` : 'Deposit deducted'),
+    .update({ status: 'active' })
+    .eq('id', req.params.id)
+    .select()
+    .single();
+
+  if (error) return res.status(500).json({ error: error.message });
+  const enriched = await enrichRentals([data]);
+  res.json({ data: { ...enriched[0], receiveCheckIn: toCamelCase(checkIn) }, message: 'Equipment received' });
+}
+
+async function returnEquipment(req, res) {
+  const { itemCondition, supportingImages } = req.body;
+
+  const { data: rental, error: fetchErr } = await supabase
+    .from('rentals')
+    .select('*')
+    .eq('id', req.params.id)
+    .single();
+
+  if (fetchErr || !rental) return res.status(404).json({ error: 'Rental not found' });
+  if (rental.status !== 'active') return res.status(400).json({ error: 'Rental must be active to return equipment' });
+
+  const { data: checkIn, error: ciErr } = await supabase
+    .from('rental_check_ins')
+    .insert({
+      rental_id: req.params.id,
+      user_id: rental.renter_id,
+      type: 'return',
+      ip_address: req.ip,
+      notes: itemCondition || null,
     })
+    .select()
+    .single();
+
+  if (ciErr) return res.status(500).json({ error: ciErr.message });
+
+  const { data: existingReturn } = await supabase
+    .from('return_records')
+    .select('return_id')
+    .eq('rental_id', req.params.id)
+    .maybeSingle();
+
+  if (existingReturn) {
+    await supabase
+      .from('return_records')
+      .update({
+        item_condition: itemCondition || null,
+        supporting_images_url: supportingImages || null,
+        returned_at: new Date().toISOString(),
+      })
+      .eq('rental_id', req.params.id);
+  } else {
+    await supabase
+      .from('return_records')
+      .insert({
+        rental_id: req.params.id,
+        renter_id: rental.renter_id,
+        item_condition: itemCondition || null,
+        supporting_images_url: supportingImages || null,
+        returned_at: new Date().toISOString(),
+      });
+  }
+
+  const { data, error } = await supabase
+    .from('rentals')
+    .update({ status: 'completed' })
+    .eq('id', req.params.id)
+    .select()
+    .single();
+
+  if (error) return res.status(500).json({ error: error.message });
+  const enriched = await enrichRentals([data]);
+  res.json({ data: { ...enriched[0], returnCheckIn: toCamelCase(checkIn) }, message: 'Equipment returned' });
+}
+
+async function deductDeposit(req, res) {
+  const { amount, reason } = req.body;
+
+  const damageParts = [];
+  if (reason) damageParts.push(reason);
+  if (amount) damageParts.push(`Amount deducted: ${amount}`);
+  const damageReport = damageParts.length > 0 ? damageParts.join(' | ') : 'Deposit deducted';
+
+  const { data, error } = await supabase
+    .from('rentals')
+    .update({ deposit_status: 'deducted', damage_report: damageReport })
     .eq('id', req.params.id)
     .select()
     .single();
@@ -100,4 +202,4 @@ async function deductDeposit(req, res) {
   res.json({ data: enriched[0], message: 'Deposit deducted' });
 }
 
-module.exports = { listRentals, getRentalById, releaseDeposit, deductDeposit };
+module.exports = { listRentals, getRentalById, releaseDeposit, deductDeposit, receiveEquipment, returnEquipment };

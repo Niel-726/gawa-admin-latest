@@ -62,6 +62,7 @@ async function deletePack(req, res) {
 async function issuePoints(req, res) {
   const { userId, points: pts, reason } = req.body;
   if (!userId || !pts) return res.status(400).json({ error: 'userId and points are required' });
+  if (+pts <= 0) return res.status(400).json({ error: 'Points must be a positive number' });
 
   const { data: txn, error: txnErr } = await supabase
     .from('galaw_points_transactions')
@@ -96,8 +97,9 @@ async function issuePoints(req, res) {
 async function deductPoints(req, res) {
   const { userId, points: pts, reason } = req.body;
   if (!userId || !pts) return res.status(400).json({ error: 'userId and points are required' });
+  if (+pts <= 0) return res.status(400).json({ error: 'Points must be a positive number' });
 
-  const absPts = Math.abs(+pts);
+  const absPts = +pts;
 
   const { data: txn, error: txnErr } = await supabase
     .from('galaw_points_transactions')

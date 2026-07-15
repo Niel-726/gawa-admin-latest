@@ -1,18 +1,18 @@
 import React from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useApiData } from '../utils/useApiData';
-import { getById as getRentalById } from '../api/rentals';
+import { getById as getRentalById, receiveEquipment as receiveEqp, returnEquipment as returnEqp } from '../api/rentals';
 import { formatDateTime, formatCurrency } from '../utils/helpers';
 import Header from '../components/layout/Header';
 import StatusBadge from '../components/common/StatusBadge';
 import EvidenceGallery from '../components/common/EvidenceGallery';
-import { Calendar, User, Package, PhilippinePeso, Shield } from 'lucide-react';
+import { Calendar, User, Package, PhilippinePeso, Shield, RotateCcw } from 'lucide-react';
 
 export default function RentalDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const { data: rental, loading } = useApiData(() => getRentalById(id), [id], {
+  const { data: rental, loading, refetch } = useApiData(() => getRentalById(id), [id], {
     defaultValue: null,
     transform: (r) => r?.data ?? r,
   });
@@ -118,6 +118,50 @@ export default function RentalDetail() {
           })()}
         </div>
       </div>
+
+      {rental.status === 'pending' && (
+        <div className="card mb-4">
+          <div className="card-body" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div>
+              <div style={{ fontWeight: 600, fontSize: 14 }}>Receive Equipment</div>
+              <div style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Mark equipment as received by the renter</div>
+            </div>
+            <button
+              className="btn btn-accent"
+              onClick={async () => {
+                try {
+                  await receiveEqp(id);
+                  refetch();
+                } catch {}
+              }}
+            >
+              <Package size={14} style={{ marginRight: 6 }} /> Receive
+            </button>
+          </div>
+        </div>
+      )}
+
+      {rental.status === 'active' && (
+        <div className="card mb-4">
+          <div className="card-body" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+            <div>
+              <div style={{ fontWeight: 600, fontSize: 14 }}>Return Equipment</div>
+              <div style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Mark equipment as returned by the renter</div>
+            </div>
+            <button
+              className="btn btn-accent"
+              onClick={async () => {
+                try {
+                  await returnEqp(id, { itemCondition: 'Returned' });
+                  refetch();
+                } catch {}
+              }}
+            >
+              <RotateCcw size={14} style={{ marginRight: 6 }} /> Return
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="card">
         <div className="card-header"><h3>Timeline</h3></div>

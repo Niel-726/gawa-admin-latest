@@ -79,7 +79,7 @@ async function flagListing(req, res) {
 
   const { data, error } = await supabase
     .from('listings')
-    .update({ flags: (listing.flags || 0) + 1, status: 'flagged' })
+    .update({ flags: (listing.flags || 0) + 1, status: 'flagged', updated_at: new Date().toISOString() })
     .eq('id', req.params.id)
     .select()
     .single();

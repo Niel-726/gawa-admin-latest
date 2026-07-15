@@ -493,49 +493,62 @@ export default function Oversight() {
     return data;
   }, [aFil, appeals]);
 
+  const [actionPrompt, setActionPrompt] = useState(null);
+  const [actionReason, setActionReason] = useState('');
+
   const handleModDecision = async (decision) => {
     const item = selectedReview;
     if (!item) return;
-    const reason = prompt(`Enter notes for ${decision} decision:`) || '';
-    try {
-      // Detect if it's a review (has rating) or a report (has severity)
-      if (item.rating !== undefined) {
-        // It's a review — use reviews API
-        await post(`/reviews/${item.id}/moderate`, { action: decision });
-        refetchReviews();
-      } else {
-        // It's a report — use reports API
-        await post(`/reports/${item.id}/moderate`, { decision, decisionNotes: reason });
-        refetchReports();
-      }
-      addNotification('moderation_decision', 'Moderation Decision', `Decision: ${decision} on ${item.id} - ${reason}`, '/oversight');
-      setSelectedReview(null);
-    } catch {}
+    setActionPrompt({
+      title: `Enter notes for "${decision}" decision`,
+      onConfirm: async (reason) => {
+        try {
+          if (item.rating !== undefined) {
+            await post(`/reviews/${item.id}/moderate`, { action: decision });
+            refetchReviews();
+          } else {
+            await post(`/reports/${item.id}/moderate`, { decision, decisionNotes: reason });
+            refetchReports();
+          }
+          addNotification('moderation_decision', 'Moderation Decision', `Decision: ${decision} on ${item.id} - ${reason}`, '/oversight');
+          setSelectedReview(null);
+        } catch {}
+      },
+    });
   };
 
   const handleIncidentAction = async (action) => {
     const item = selectedIncident;
     if (!item) return;
-    const reason = prompt(`Enter notes for ${action} action:`) || '';
-    try {
-      const body = {};
-      if (action === 'resolve') {
-        body.status = 'resolved';
-        body.resolution = reason;
-      } else if (action === 'assign') {
-        body.assignedTo = currentUser?.id;
-      } else if (action === 'escalate') {
-        body.status = 'investigating';
-      } else if (action === 'reopen') {
-        body.status = 'open';
-      }
-      await updateIncidentStatus(item.id, body);
-      // TODO: After incident escalation, auto-create an account escalation entry
-      // for userId via accountEscalations API so it appears in the Account Escalations tab.
-      refetchIncidents();
-      addNotification('moderation_decision', 'Incident Action', `Incident ${action} on ${item.id} - ${reason}`, '/oversight');
-      setSelectedIncident(null);
-    } catch {}
+    if (action === 'assign') {
+      try {
+        await updateIncidentStatus(item.id, { assignedTo: currentUser?.id });
+        refetchIncidents();
+        addNotification('moderation_decision', 'Incident Action', `Incident assigned to ${currentUser?.name}`, '/oversight');
+        setSelectedIncident(null);
+      } catch {}
+      return;
+    }
+    setActionPrompt({
+      title: `Enter notes for "${action}" action`,
+      onConfirm: async (reason) => {
+        try {
+          const body = {};
+          if (action === 'resolve') {
+            body.status = 'resolved';
+            body.resolution = reason;
+          } else if (action === 'escalate') {
+            body.status = 'investigating';
+          } else if (action === 'reopen') {
+            body.status = 'open';
+          }
+          await updateIncidentStatus(item.id, body);
+          refetchIncidents();
+          addNotification('moderation_decision', 'Incident Action', `Incident ${action} on ${item.id} - ${reason}`, '/oversight');
+          setSelectedIncident(null);
+        } catch {}
+      },
+    });
   };
 
   const renderModeration = () => (
@@ -925,6 +938,30 @@ export default function Oversight() {
                 onConfirm={() => { if (actionType === 'escalate') handleEscalate(actionTarget); }}
                 onCancel={() => { setActionTarget(null); setActionType(null); setDeleteConfirmText(''); }}
               />
+            )}
+            {actionPrompt && (
+              <div className="modal-overlay" onClick={() => { setActionPrompt(null); setActionReason(''); }}>
+                <div className="modal" onClick={(e) => e.stopPropagation()}>
+                  <div className="modal-header">
+                    <h3>{actionPrompt.title}</h3>
+                    <button className="modal-close" onClick={() => { setActionPrompt(null); setActionReason(''); }}><span style={{ fontSize: 18 }}>×</span></button>
+                  </div>
+                  <div className="modal-body">
+                    <textarea
+                      className="input"
+                      style={{ width: '100%', minHeight: 80, resize: 'vertical' }}
+                      value={actionReason}
+                      onChange={(e) => setActionReason(e.target.value)}
+                      placeholder="Enter notes (optional)..."
+                      autoFocus
+                    />
+                  </div>
+                  <div className="modal-footer">
+                    <button className="btn btn-outline" onClick={() => { setActionPrompt(null); setActionReason(''); }}>Cancel</button>
+                    <button className="btn btn-accent" onClick={() => { actionPrompt.onConfirm(actionReason); setActionPrompt(null); setActionReason(''); }}>Confirm</button>
+                  </div>
+                </div>
+              </div>
             )}
           </>
         )}

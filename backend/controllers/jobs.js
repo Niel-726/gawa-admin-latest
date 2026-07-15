@@ -164,11 +164,27 @@ async function getJobById(req, res) {
     .eq('job_id', req.params.id)
     .order('created_at', { ascending: true });
 
+  // Fetch check-in for the accepted proposal
+  let checkIn = null;
+  const acceptedProposal = (proposals || []).find(p => p.status === 'accepted');
+  if (acceptedProposal) {
+    const { data: ci } = await supabase
+      .from('job_check_ins')
+      .select('*')
+      .eq('proposal_id', acceptedProposal.id)
+      .eq('job_id', req.params.id)
+      .order('checked_in_at', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (ci) checkIn = toCamelCase(ci);
+  }
+
   const enriched = await enrichJobs([job]);
   res.json({
     data: {
       ...enriched[0],
       proposals: enrichedProposals,
+      checkIn,
       tasks: (tasks || []).map(t => ({
         id: t.id,
         jobId: t.job_id,

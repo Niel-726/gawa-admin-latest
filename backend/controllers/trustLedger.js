@@ -1,40 +1,31 @@
 const supabase = require('../db/supabase');
 
 async function getSummary(req, res) {
-  const { data, error } = await supabase
-    .from('trust_ledger')
-    .select('type, status, amount');
+  const [depositsRes, payoutsRes, refundsRes, feesRes, heldRes, pendingRes, countRes] = await Promise.all([
+    supabase.from('trust_ledger').select('amount.sum()').in('type', ['deposit', 'payment_in']).single(),
+    supabase.from('trust_ledger').select('amount.sum()').in('type', ['payout', 'payment_out']).single(),
+    supabase.from('trust_ledger').select('amount.sum()').eq('type', 'refund').single(),
+    supabase.from('trust_ledger').select('amount.sum()').eq('type', 'fee').single(),
+    supabase.from('trust_ledger').select('amount.sum()').eq('status', 'held').single(),
+    supabase.from('trust_ledger').select('amount.sum()').eq('status', 'pending').single(),
+    supabase.from('trust_ledger').select('*', { count: 'exact', head: true }),
+  ]);
 
-  if (error) return res.status(500).json({ error: error.message });
-
-  let totalDeposits = 0;
-  let totalPayouts = 0;
-  let totalRefunds = 0;
-  let totalHeld = 0;
-  let totalPending = 0;
-  let currentBalance = 0;
-
-  for (const entry of data || []) {
-    const amount = Number(entry.amount) || 0;
-    if (entry.type === 'deposit' || entry.type === 'payment_in') {
-      totalDeposits += amount;
-      currentBalance += amount;
-    } else if (entry.type === 'payout' || entry.type === 'payment_out') {
-      totalPayouts += amount;
-      currentBalance -= amount;
-    } else if (entry.type === 'refund') {
-      totalRefunds += amount;
-      currentBalance -= amount;
-    } else if (entry.type === 'fee') {
-      currentBalance -= amount;
-    }
-
-    if (entry.status === 'held') {
-      totalHeld += Math.abs(amount);
-    } else if (entry.status === 'pending') {
-      totalPending += Math.abs(amount);
-    }
+  if (depositsRes.error || payoutsRes.error || refundsRes.error || feesRes.error || heldRes.error || pendingRes.error) {
+    return res.status(500).json({ error: 'Failed to compute trust ledger summary' });
   }
+
+  const totalDeposits = Number(depositsRes.data?.sum?.amount) || 0;
+  const payoutSum = Number(payoutsRes.data?.sum?.amount) || 0;
+  const refundSum = Number(refundsRes.data?.sum?.amount) || 0;
+  const feeSum = Number(feesRes.data?.sum?.amount) || 0;
+
+  const totalPayouts = payoutSum;
+  const totalRefunds = refundSum;
+  const currentBalance = totalDeposits - payoutSum - refundSum - feeSum;
+
+  const totalHeld = Math.abs(Number(heldRes.data?.sum?.amount) || 0);
+  const totalPending = Math.abs(Number(pendingRes.data?.sum?.amount) || 0);
 
   res.json({
     data: {
@@ -44,7 +35,7 @@ async function getSummary(req, res) {
       totalHeld: Math.round(totalHeld * 100) / 100,
       totalPending: Math.round(totalPending * 100) / 100,
       currentBalance: Math.round(currentBalance * 100) / 100,
-      totalEntries: data?.length || 0,
+      totalEntries: countRes.count || 0,
     },
   });
 }

@@ -38,7 +38,7 @@ async function listAppeals(req, res) {
 async function getAppealById(req, res) {
   const { data: a, error } = await supabase
     .from('appeals')
-    .select('*')
+    .select('id, user_id, status, suspension_reason, support_recommendation, support_notes, decision, decision_notes, decided_at, filed_at, timeline, notes')
     .eq('id', req.params.id)
     .single();
 
@@ -51,7 +51,7 @@ async function forwardAppeal(req, res) {
   const { recommendation, notes } = req.body;
   const { data: existing, error: fetchErr } = await supabase
     .from('appeals')
-    .select('*')
+    .select('id, user_id, status, suspension_reason, filed_at, timeline')
     .eq('id', req.params.id)
     .single();
 
@@ -74,7 +74,7 @@ async function forwardAppeal(req, res) {
       updated_at: new Date().toISOString(),
     })
     .eq('id', req.params.id)
-    .select()
+    .select('id, user_id, status, suspension_reason, support_recommendation, support_notes, decision, decision_notes, decided_at, filed_at, timeline, notes')
     .single();
 
   if (error) return res.status(500).json({ error: error.message });
@@ -86,7 +86,7 @@ async function decideAppeal(req, res) {
   const { decision, decisionNotes } = req.body;
   const { data: existing, error: fetchErr } = await supabase
     .from('appeals')
-    .select('*')
+    .select('id, user_id, status, suspension_reason, filed_at, timeline')
     .eq('id', req.params.id)
     .single();
 
@@ -110,7 +110,7 @@ async function decideAppeal(req, res) {
       updated_at: new Date().toISOString(),
     })
     .eq('id', req.params.id)
-    .select()
+    .select('id, user_id, status, suspension_reason, support_recommendation, support_notes, decision, decision_notes, decided_at, filed_at, timeline, notes')
     .single();
 
   if (error) return res.status(500).json({ error: error.message });
