@@ -50,4 +50,10 @@ function toCamelCase(obj) {
   return result;
 }
 
-module.exports = { generateId, sanitizeString, formatCurrency, calculatePagination, paginatedResponse, toCamelCase };
+function getFullName(user) {
+  if (!user) return '';
+  const parts = [user.first_name, user.middle_name, user.last_name].filter(Boolean);
+  return parts.join(' ') || user.email || '';
+}
+
+module.exports = { generateId, sanitizeString, formatCurrency, calculatePagination, paginatedResponse, toCamelCase, getFullName };

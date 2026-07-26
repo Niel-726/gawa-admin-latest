@@ -1,25 +1,25 @@
 const supabase = require('../db/supabase');
-const { toCamelCase } = require('../utilities/helpers');
+const { toCamelCase, getFullName } = require('../utilities/helpers');
 
 async function enrichVerifications(verifications) {
   if (!verifications || verifications.length === 0) return [];
   const userIds = new Set();
   verifications.forEach(v => {
     if (v.user_id) userIds.add(v.user_id);
-    if (v.reviewer_id) userIds.add(v.reviewer_id);
+    if (v.reviewed_by) userIds.add(v.reviewed_by);
   });
 
   let userMap = {};
   if (userIds.size > 0) {
-    const { data: users } = await supabase.from('profiles').select('id, name, role').in('id', [...userIds]);
-    if (users) users.forEach(u => { userMap[u.id] = u; });
+    const { data: users } = await supabase.from('users_table').select('id, first_name, last_name, role').in('id', [...userIds]);
+    if (users) users.forEach(u => { userMap[u.id] = { ...u, fullName: getFullName(u) }; });
   }
 
   return verifications.map(v => ({
     ...toCamelCase(v),
-    userName: userMap[v.user_id]?.name || v.user_id,
+    userName: userMap[v.user_id]?.fullName || v.user_id,
     userRole: userMap[v.user_id]?.role || null,
-    reviewerName: userMap[v.reviewer_id]?.name || null,
+    reviewerName: userMap[v.reviewed_by]?.fullName || null,
   }));
 }
 
@@ -27,9 +27,9 @@ async function listVerifications(req, res) {
   const { page = 1, limit = 20, status, type } = req.query;
   const offset = (Math.max(1, +page) - 1) * +limit;
 
-  let query = supabase.from('verifications').select('*', { count: 'exact' });
+  let query = supabase.from('id_verifications').select('*', { count: 'exact' });
   if (status) query = query.eq('status', status);
-  if (type) query = query.eq('type', type);
+  if (type) query = query.eq('government_id_type', type);
 
   const { data, error, count } = await query
     .order('submitted_at', { ascending: false })
@@ -44,9 +44,9 @@ async function listVerifications(req, res) {
 
 async function getVerificationById(req, res) {
   const { data: ver, error } = await supabase
-    .from('verifications')
+    .from('id_verifications')
     .select('*')
-    .eq('id', req.params.id)
+    .eq('verification_id', req.params.id)
     .single();
 
   if (error || !ver) return res.status(404).json({ error: 'Verification not found' });
@@ -58,14 +58,13 @@ async function approveVerification(req, res) {
   const { remarks } = req.body;
 
   const { data, error } = await supabase
-    .from('verifications')
+    .from('id_verifications')
     .update({
       status: 'approved',
-      reviewer_id: req.user?.id || null,
-      remarks: remarks || '',
-      reviewed_at: new Date().toISOString(),
+      reviewed_by: req.user?.id || null,
+      rejection_reason: remarks || '',
     })
-    .eq('id', req.params.id)
+    .eq('verification_id', req.params.id)
     .select()
     .single();
 
@@ -79,14 +78,13 @@ async function rejectVerification(req, res) {
   if (!remarks) return res.status(400).json({ error: 'Remarks are required when rejecting' });
 
   const { data, error } = await supabase
-    .from('verifications')
+    .from('id_verifications')
     .update({
       status: 'rejected',
-      reviewer_id: req.user?.id || null,
-      remarks,
-      reviewed_at: new Date().toISOString(),
+      reviewed_by: req.user?.id || null,
+      rejection_reason: remarks,
     })
-    .eq('id', req.params.id)
+    .eq('verification_id', req.params.id)
     .select()
     .single();
 

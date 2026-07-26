@@ -1,218 +1,120 @@
 const supabase = require('../db/supabase');
-const { toCamelCase } = require('../utilities/helpers');
-const { createAuditLog } = require('../middleware/auditLogger');
+const { toCamelCase, getFullName } = require('../utilities/helpers');
 
-const REVIEW_DAYS = 3;
-
-async function getProposalWithJob(proposalId) {
-  const { data: proposal, error } = await supabase
-    .from('proposals')
-    .select('*')
-    .eq('id', proposalId)
+async function getMatchWithPost(matchId) {
+  const { data, error } = await supabase
+    .from('job_matches')
+    .select('*, job_posts(*)')
+    .eq('job_match_id', matchId)
     .single();
-  if (error || !proposal) return null;
-
-  const { data: job } = await supabase
-    .from('jobs')
-    .select('*')
-    .eq('id', proposal.job_id)
-    .single();
-
-  return { ...proposal, jobs: job };
+  return { match: data, error };
 }
 
-async function releasePayment(job, proposal, adminUser) {
-  const { data: transaction, error: txnErr } = await supabase
+async function releasePayment(post, match, adminUser) {
+  const { error: txnErr } = await supabase
     .from('transactions')
     .insert({
       type: 'job_payment',
-      amount: proposal.amount || job.budget || 0,
+      amount: match.agreed_price || 0,
       status: 'completed',
       payment_method: 'wallet',
-      user_id: proposal.talent_id,
-      related_id: job.id,
-      related_type: 'job',
-      description: `Payment released for job "${job.title}" — job completed`,
-      net_amount: proposal.amount || job.budget || 0,
-    })
-    .select()
-    .single();
-
-  if (txnErr) throw new Error('Failed to process payment: ' + txnErr.message);
-  return transaction;
-}
-
-async function completeJob(job, proposal) {
-  await supabase
-    .from('jobs')
-    .update({ status: 'finished', updated_at: new Date().toISOString() })
-    .eq('id', job.id);
-
-  await supabase
-    .from('proposals')
-    .update({ completion_status: 'verified' })
-    .eq('id', proposal.id);
+      user_id: match.user_id,
+      related_id: post.job_post_id,
+      related_type: 'job_post',
+      description: `Payment for job "${post.job_title}"`,
+      net_amount: match.agreed_price || 0,
+    });
+  return txnErr;
 }
 
 async function markDone(req, res) {
-  const proposal = await getProposalWithJob(req.params.id);
-  if (!proposal) return res.status(404).json({ error: 'Proposal not found' });
-  if (proposal.status !== 'accepted') return res.status(400).json({ error: 'Proposal is not accepted' });
-  if (proposal.completion_status === 'completed') return res.status(400).json({ error: 'Already marked as done' });
-
-  const deadline = new Date(Date.now() + REVIEW_DAYS * 24 * 60 * 60 * 1000).toISOString();
+  const { matchId } = req.params;
+  const { match, error: fetchErr } = await getMatchWithPost(matchId);
+  if (fetchErr || !match) return res.status(404).json({ error: 'Match not found' });
+  if (match.status !== 'accepted' && match.status !== 'in_progress') {
+    return res.status(400).json({ error: 'Match must be accepted to mark as done' });
+  }
 
   const { error } = await supabase
-    .from('proposals')
-    .update({
-      completion_status: 'completed',
-      completed_at: new Date().toISOString(),
-      review_deadline: deadline,
-    })
-    .eq('id', req.params.id);
+    .from('job_matches')
+    .update({ status: 'completed', completed_at: new Date().toISOString(), updated_at: new Date().toISOString() })
+    .eq('job_match_id', matchId);
 
   if (error) return res.status(500).json({ error: error.message });
-  res.json({ message: 'Job marked as done. Client has 3 days to respond.', data: { reviewDeadline: deadline } });
+
+  const { error: compErr } = await supabase
+    .from('job_completion')
+    .insert({
+      job_match_id: matchId,
+      client_id: match.client_id,
+      user_id: match.user_id,
+      requested_at: new Date().toISOString(),
+    });
+
+  if (compErr) console.error('[markDone] completion record error:', compErr.message);
+
+  res.json({ message: 'Completion requested' });
 }
 
 async function confirmCompletion(req, res) {
-  const proposal = await getProposalWithJob(req.params.id);
-  if (!proposal) return res.status(404).json({ error: 'Proposal not found' });
-  if (proposal.completion_status !== 'completed') return res.status(400).json({ error: 'Job has not been marked as done yet' });
-  if (proposal.client_response) return res.status(400).json({ error: 'Already responded to this completion' });
+  const { matchId } = req.params;
+  const { match, error: fetchErr } = await getMatchWithPost(matchId);
+  if (fetchErr || !match) return res.status(404).json({ error: 'Match not found' });
+  if (match.status !== 'completed') return res.status(400).json({ error: 'Match is not in completed status' });
 
-  const job = proposal.jobs;
+  const post = match.job_posts;
+  const txnErr = await releasePayment(post, match, req.user);
+  if (txnErr) return res.status(500).json({ error: 'Payment failed: ' + txnErr.message });
 
-  await supabase
-    .from('proposals')
-    .update({
-      client_response: 'confirmed',
-      client_responded_at: new Date().toISOString(),
-    })
-    .eq('id', req.params.id);
+  await supabase.from('job_posts').update({ job_status: 'finished', updated_at: new Date().toISOString() }).eq('job_post_id', post.job_post_id);
+  await supabase.from('job_matches').update({ status: 'verified', confirmed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('job_match_id', matchId);
+  await supabase.from('job_completion').update({ confirmed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('job_match_id', matchId).is('confirmed_at', null);
 
-  try {
-    await releasePayment(job, proposal, req.user);
-    await completeJob(job, proposal);
-  } catch (err) {
-    return res.status(500).json({ error: 'Payment processing failed: ' + err.message });
-  }
-
-  await createAuditLog({
-    agentId: req.user.id,
-    agentName: req.user.name,
-    action: 'confirm_completion',
-    module: 'completions',
-    targetId: job.id,
-    targetType: 'job',
-    description: `Client confirmed completion for job "${job.title}". Payment released.`,
-    ipAddress: req.ip,
-    userAgent: req.headers?.['user-agent'],
-  });
-
-  res.json({ message: 'Completion confirmed. Payment released.' });
+  res.json({ message: 'Completion confirmed, payment released' });
 }
 
 async function disputeCompletion(req, res) {
-  const proposal = await getProposalWithJob(req.params.id);
-  if (!proposal) return res.status(404).json({ error: 'Proposal not found' });
-  if (proposal.completion_status !== 'completed') return res.status(400).json({ error: 'Job has not been marked as done yet' });
-  if (proposal.client_response) return res.status(400).json({ error: 'Already responded to this completion' });
+  const { matchId } = req.params;
+  const { match, error: fetchErr } = await getMatchWithPost(matchId);
+  if (fetchErr || !match) return res.status(404).json({ error: 'Match not found' });
 
-  const job = proposal.jobs;
+  await supabase.from('job_matches').update({ status: 'in_progress', updated_at: new Date().toISOString() }).eq('job_match_id', matchId);
 
-  await supabase
-    .from('proposals')
-    .update({
-      client_response: 'disputed',
-      client_responded_at: new Date().toISOString(),
-      completion_status: 'disputed',
-    })
-    .eq('id', req.params.id);
-
-  await supabase
-    .from('jobs')
-    .update({ status: 'disputed', updated_at: new Date().toISOString() })
-    .eq('id', job.id);
-
-  await createAuditLog({
-    agentId: req.user.id,
-    agentName: req.user.name,
-    action: 'dispute_completion',
-    module: 'completions',
-    targetId: job.id,
-    targetType: 'job',
-    description: `Client disputed completion for job "${job.title}". Awaiting admin review.`,
-    ipAddress: req.ip,
-    userAgent: req.headers?.['user-agent'],
-  });
-
-  res.json({ message: 'Completion disputed. Admin will review.' });
+  res.json({ message: 'Completion disputed, status reverted to in_progress' });
 }
 
 async function listDisputed(req, res) {
   const { page = 1, limit = 20 } = req.query;
   const offset = (Math.max(1, +page) - 1) * +limit;
 
-  const { data: jobs, error, count } = await supabase
-    .from('jobs')
-    .select('*', { count: 'exact' })
-    .eq('status', 'disputed')
-    .order('updated_at', { ascending: false })
-    .range(offset, offset + +limit - 1);
+  const { data, error, count } = await supabase
+    .from('job_posts')
+    .select('*, job_matches!inner(*)', { count: 'exact' })
+    .eq('job_matches.status', 'completed')
+    .range(offset, offset + +limit - 1)
+    .order('updated_at', { ascending: false });
 
   if (error) return res.status(500).json({ error: error.message });
 
-  if (!jobs || jobs.length === 0) {
-    return res.json({ data: [], pagination: { total: 0, page: +page, limit: +limit, totalPages: 0 } });
-  }
-
-  const jobIds = jobs.map((j) => j.id);
-  const clientIds = [...new Set(jobs.map((j) => j.client_id))];
-
-  const { data: proposals } = await supabase
-    .from('proposals')
-    .select('*')
-    .in('job_id', jobIds)
-    .eq('status', 'accepted');
-
-  const talentIds = [...new Set((proposals || []).map((p) => p.talent_id))];
-  const allProfileIds = [...new Set([...clientIds, ...talentIds])];
-
-  const { data: profiles } = await supabase
-    .from('profiles')
-    .select('id, name, email, phone, location, rating, role')
-    .in('id', allProfileIds);
-
-  const profileMap = {};
-  (profiles || []).forEach((p) => { profileMap[p.id] = p; });
-
-  const proposalByJob = {};
-  (proposals || []).forEach((p) => {
-    if (!proposalByJob[p.job_id]) proposalByJob[p.job_id] = [];
-    proposalByJob[p.job_id].push({ ...toCamelCase(p), talentInfo: profileMap[p.talent_id] || { name: p.talent_id } });
+  const userIds = new Set();
+  (data || []).forEach(p => {
+    if (p.client_id) userIds.add(p.client_id);
+    (p.job_matches || []).forEach(m => { if (m.user_id) userIds.add(m.user_id); });
   });
 
-  const enriched = jobs.map((job) => {
-    const jobProposals = proposalByJob[job.id] || [];
-    const accepted = jobProposals[0] || null;
+  const userMap = {};
+  if (userIds.size > 0) {
+    const { data: users } = await supabase.from('users_table').select('id, first_name, last_name, role').in('id', [...userIds]);
+    if (users) users.forEach(u => { userMap[u.id] = { ...u, fullName: getFullName(u) }; });
+  }
 
-    let proofFiles = [];
-    if (accepted?.proofOfCompletion) {
-      try {
-        const parsed = JSON.parse(accepted.proofOfCompletion);
-        proofFiles = Array.isArray(parsed) ? parsed : [parsed];
-      } catch {
-        proofFiles = [{ type: 'document', url: accepted.proofOfCompletion, label: 'Proof of Completion' }];
-      }
-    }
-
-    const clientInfo = profileMap[job.client_id] || { name: job.client_id };
-
+  const enriched = (data || []).map(p => {
+    const match = (p.job_matches || [])[0];
     return {
-      ...toCamelCase(job),
-      clientInfo,
-      talent: accepted ? { ...accepted, talentInfo: profileMap[accepted.talentId] || { name: accepted.talentId }, proofFiles } : null,
+      ...toCamelCase(p),
+      match: match ? toCamelCase(match) : null,
+      clientName: userMap[p.client_id]?.fullName || p.client_id,
+      talentName: match ? (userMap[match.user_id]?.fullName || match.user_id) : null,
     };
   });
 
@@ -223,119 +125,65 @@ async function listDisputed(req, res) {
 }
 
 async function resolveDispute(req, res) {
-  const { id } = req.params;
-  const { action, adminNote } = req.body;
-
+  const { matchId } = req.params;
+  const { action } = req.body;
   if (!action || !['approve', 'reject'].includes(action)) {
-    return res.status(400).json({ error: 'Action must be "approve" or "reject"' });
-  }
-  if (!adminNote || !adminNote.trim()) {
-    return res.status(400).json({ error: 'Admin note is required' });
+    return res.status(400).json({ error: 'action must be "approve" or "reject"' });
   }
 
-  const { data: job, error: jobErr } = await supabase
-    .from('jobs')
-    .select('*')
-    .eq('id', id)
-    .eq('status', 'disputed')
-    .single();
+  const { match, error: fetchErr } = await getMatchWithPost(matchId);
+  if (fetchErr || !match) return res.status(404).json({ error: 'Match not found' });
 
-  if (jobErr || !job) return res.status(404).json({ error: 'Disputed job not found' });
-
-  const { data: proposal } = await supabase
-    .from('proposals')
-    .select('*')
-    .eq('job_id', id)
-    .eq('status', 'accepted')
-    .maybeSingle();
+  const post = match.job_posts;
 
   if (action === 'approve') {
-    try {
-      await releasePayment(job, proposal, req.user);
-      await completeJob(job, proposal);
-    } catch (err) {
-      return res.status(500).json({ error: 'Payment processing failed: ' + err.message });
-    }
+    const txnErr = await releasePayment(post, match, req.user);
+    if (txnErr) return res.status(500).json({ error: 'Payment failed: ' + txnErr.message });
 
-    await createAuditLog({
-      agentId: req.user.id,
-      agentName: req.user.name,
-      action: 'resolve_dispute_approve',
-      module: 'completions',
-      targetId: id,
-      targetType: 'job',
-      description: `Admin approved disputed completion for job "${job.title}". Payment released. Note: ${adminNote.trim()}`,
-      ipAddress: req.ip,
-      userAgent: req.headers?.['user-agent'],
-    });
+    await supabase.from('job_posts').update({ job_status: 'finished', updated_at: new Date().toISOString() }).eq('job_post_id', post.job_post_id);
+    await supabase.from('job_matches').update({ status: 'verified', confirmed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('job_match_id', matchId);
+    await supabase.from('job_completion').update({ confirmed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq('job_match_id', matchId).is('confirmed_at', null);
 
-    res.json({ message: `Dispute resolved — payment approved for job "${job.title}".` });
-  } else {
-    await supabase
-      .from('jobs')
-      .update({ status: 'flagged', flags: (job.flags || 0) + 1, updated_at: new Date().toISOString() })
-      .eq('id', id);
-
-    await createAuditLog({
-      agentId: req.user.id,
-      agentName: req.user.name,
-      action: 'resolve_dispute_reject',
-      module: 'completions',
-      targetId: id,
-      targetType: 'job',
-      description: `Admin rejected disputed completion for job "${job.title}". Flagged for investigation. Note: ${adminNote.trim()}`,
-      ipAddress: req.ip,
-      userAgent: req.headers?.['user-agent'],
-    });
-
-    res.json({ message: `Dispute rejected — job "${job.title}" flagged for investigation.` });
+    return res.json({ message: 'Dispute resolved — payment approved and released' });
   }
+
+  await supabase.from('job_posts').update({ job_status: 'flagged', updated_at: new Date().toISOString() }).eq('job_post_id', post.job_post_id);
+  await supabase.from('job_matches').update({ status: 'rejected', updated_at: new Date().toISOString() }).eq('job_match_id', matchId);
+
+  res.json({ message: 'Dispute resolved — payment rejected, job flagged' });
 }
 
 async function processExpiredReviews(req, res) {
+  const REVIEW_DAYS = 3;
   const now = new Date().toISOString();
+  const cutoff = new Date(Date.now() - REVIEW_DAYS * 24 * 60 * 60 * 1000).toISOString();
 
   const { data: expired } = await supabase
-    .from('proposals')
-    .select('*, jobs(*)')
-    .eq('completion_status', 'completed')
-    .is('client_response', null)
-    .lt('review_deadline', now);
+    .from('job_matches')
+    .select('*, job_posts(*)')
+    .eq('status', 'completed')
+    .is('confirmed_at', null)
+    .lt('completed_at', cutoff);
 
-  if (!expired || expired.length === 0) {
-    return res.json({ message: 'No expired reviews found', processed: 0 });
-  }
+  if (!expired || expired.length === 0) return res.json({ message: 'No expired reviews to process' });
 
-  let processed = 0;
-  for (const proposal of expired) {
+  for (const match of expired) {
     try {
-      const job = proposal.jobs;
-      await releasePayment(job, proposal, req.user);
-      await completeJob(job, proposal);
+      const post = match.job_posts;
+      const txnErr = await releasePayment(post, match, req.user);
+      if (txnErr) { console.error('[Auto-complete] Payment error:', txnErr.message); continue; }
 
-      await supabase
-        .from('proposals')
-        .update({ client_response: 'confirmed', client_responded_at: now })
-        .eq('id', proposal.id);
+      await supabase.from('job_posts').update({ job_status: 'finished', updated_at: now }).eq('job_post_id', post.job_post_id);
+      await supabase.from('job_matches').update({ status: 'verified', confirmed_at: now, updated_at: now }).eq('job_match_id', match.job_match_id);
+      await supabase.from('job_completion').update({ confirmed_at: now, updated_at: now }).eq('job_match_id', match.job_match_id).is('confirmed_at', null);
 
-      await createAuditLog({
-        agentId: req.user?.id || '00000000-0000-0000-0000-000000000000',
-        agentName: req.user?.name || 'System',
-        action: 'auto_complete',
-        module: 'completions',
-        targetId: job.id,
-        targetType: 'job',
-        description: `Auto-completed — client did not respond within ${REVIEW_DAYS}-day review window for job "${job.title}". Payment released.`,
-        ipAddress: req.ip,
-        userAgent: req.headers?.['user-agent'],
-      });
-      processed++;
+      console.log(`[Auto-complete] Job "${post.job_title}" auto-completed — payment released.`);
     } catch (err) {
-      console.error(`[Auto-complete] Failed for proposal ${proposal.id}:`, err.message);
+      console.error(`[Auto-complete] Failed for match ${match.job_match_id}:`, err.message);
     }
   }
 
-  res.json({ message: `Processed ${processed} expired review(s)`, processed });
+  res.json({ message: `Processed ${expired.length} expired completions` });
 }
 
 module.exports = { markDone, confirmCompletion, disputeCompletion, listDisputed, resolveDispute, processExpiredReviews };

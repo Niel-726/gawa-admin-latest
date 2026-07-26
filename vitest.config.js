@@ -5,8 +5,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     globals: true,
-    setupFiles: ['./src/test/setup.js'],
-    include: ['src/**/*.test.{jsx,js}'],
+    setupFiles: ['./client/src/test/setup.js'],
+    include: ['client/src/**/*.test.{jsx,js}'],
     css: false,
     pool: 'forks',
   },

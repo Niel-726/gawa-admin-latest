@@ -1,6 +1,7 @@
 const { createClient } = require('@supabase/supabase-js');
 const config = require('../config');
 const serviceClient = require('../db/supabase'); // service_role client (bypasses RLS)
+const { getFullName } = require('../utilities/helpers');
 
 const anonClient = createClient(config.supabaseUrl, config.supabaseAnonKey);
 
@@ -19,7 +20,7 @@ async function authenticate(req, res, next) {
 
   // Enrich with profile data (role, name, etc.) using service_role client (bypasses RLS)
   const [profileRes, rolesRes] = await Promise.all([
-    serviceClient.from('profiles').select('*').eq('id', data.user.id).single(),
+    serviceClient.from('users_table').select('*').eq('id', data.user.id).single(),
     serviceClient.from('user_roles').select('role_id, roles(role_name)').eq('user_id', data.user.id),
   ]);
 
@@ -30,6 +31,7 @@ async function authenticate(req, res, next) {
     id: data.user.id,
     email: data.user.email,
     ...profile,
+    name: getFullName(profile) || data.user.email,
     roles: userRoles,
   };
   next();

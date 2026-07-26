@@ -78,20 +78,6 @@ async function issuePoints(req, res) {
 
   if (txnErr) return res.status(500).json({ error: txnErr.message });
 
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('galaw_points')
-    .eq('id', userId)
-    .single();
-
-  if (profile) {
-    const current = profile.galaw_points || 0;
-    await supabase
-      .from('profiles')
-      .update({ galaw_points: current + +pts })
-      .eq('id', userId);
-  }
-
   res.json({ data: txn, message: `${pts} points issued to user ${userId}` });
 }
 
@@ -114,20 +100,6 @@ async function deductPoints(req, res) {
     .single();
 
   if (txnErr) return res.status(500).json({ error: txnErr.message });
-
-  const { data: profile } = await supabase
-    .from('profiles')
-    .select('galaw_points')
-    .eq('id', userId)
-    .single();
-
-  if (profile) {
-    const current = profile.galaw_points || 0;
-    await supabase
-      .from('profiles')
-      .update({ galaw_points: Math.max(0, current - absPts) })
-      .eq('id', userId);
-  }
 
   res.json({ data: txn, message: `${absPts} points deducted from user ${userId}` });
 }

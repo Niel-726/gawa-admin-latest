@@ -16,6 +16,19 @@ export default function TransactionDetail() {
   const { can } = usePermissions(user?.role);
   const [modal, setModal] = useState(null);
 
+  // Guard against missing or invalid IDs
+  if (!id || id === 'undefined' || id === 'null') {
+    return (
+      <div>
+        <Header title="Transaction Not Found" />
+        <div className="empty-state">
+          <div className="empty-state-text">Transaction not found</div>
+          <button className="btn btn-outline mt-4" onClick={() => navigate('/transactions')}>Back to Transactions</button>
+        </div>
+      </div>
+    );
+  }
+
   const { data: txn, loading, refetch } = useApiData(() => getTransactionById(id), [id], {
     defaultValue: null,
     transform: (r) => r?.data ?? r,

@@ -10,7 +10,6 @@ import Header from '../components/layout/Header';
 import DataTable from '../components/common/DataTable';
 import StatusBadge from '../components/common/StatusBadge';
 import DetailPanel from '../components/common/DetailPanel';
-import EvidenceGallery from '../components/common/EvidenceGallery';
 import CaseTimeline from '../components/common/CaseTimeline';
 import Tabs from '../components/common/Tabs';
 import {
@@ -44,9 +43,9 @@ export default function JobReviewQueue() {
     const q = search.toLowerCase();
     return jobs.filter(
       (j) =>
-        j.title?.toLowerCase().includes(q) ||
+        j.jobTitle?.toLowerCase().includes(q) ||
         j.clientInfo?.name?.toLowerCase().includes(q) ||
-        j.talent?.talentInfo?.name?.toLowerCase().includes(q)
+        j.talentName?.toLowerCase().includes(q)
     );
   }, [search, jobs]);
 
@@ -57,7 +56,7 @@ export default function JobReviewQueue() {
       render: (row) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <ShieldAlert size={15} style={{ color: 'var(--color-warning)', flexShrink: 0 }} />
-          <span className="cell-link">{row.title}</span>
+          <span className="cell-link">{row.jobTitle}</span>
         </div>
       ),
     },
@@ -73,17 +72,17 @@ export default function JobReviewQueue() {
     {
       key: 'clientName',
       label: 'Client',
-      render: (row) => row.clientInfo?.name || row.clientId?.slice(0, 8) || 'Unknown',
+      render: (row) => row.clientName || row.clientId?.slice(0, 8) || 'Unknown',
     },
     {
       key: 'talentName',
       label: 'Talent/Contractor',
-      render: (row) => row.talent?.talentInfo?.name || 'N/A',
+      render: (row) => row.talentName || 'N/A',
     },
     {
-      key: 'budget',
-      label: 'Budget',
-      render: (row) => formatCurrency(row.budget),
+      key: 'agreedPrice',
+      label: 'Agreed Price',
+      render: (row) => formatCurrency(row.talent?.agreedPrice || row.match?.agreedPrice || 0),
     },
     {
       key: 'updatedAt',
@@ -119,7 +118,10 @@ export default function JobReviewQueue() {
     if (!actionModal || !adminNote.trim()) return;
     setProcessing(true);
     try {
-      const response = await doResolve(actionModal.job.id, {
+      const resolveId = actionModal.job._source === 'disputed'
+        ? (actionModal.job.match?.jobMatchId || actionModal.job.talent?.jobMatchId || actionModal.job.jobPostId)
+        : (actionModal.job.jobPostId || actionModal.job.id);
+      const response = await doResolve(resolveId, {
         action: actionModal.action,
         adminNote: adminNote.trim(),
       }, actionModal.job._source);
@@ -129,8 +131,8 @@ export default function JobReviewQueue() {
       addNotification(
         'moderation_decision',
         `Job Review ${actionModal.action === 'approve' ? 'Approved' : 'Rejected'}`,
-        `${actionModal.job.title} — ${adminNote.trim()}`,
-        `/jobs/${actionModal.job.id}`
+        `${actionModal.job.jobTitle} — ${adminNote.trim()}`,
+        `/jobs/${actionModal.job.jobPostId || actionModal.job.id}`
       );
 
       setActionModal(null);
@@ -149,7 +151,7 @@ export default function JobReviewQueue() {
       entries.push({
         date: job.createdAt,
         title: 'Job Posted',
-        description: `Job "${job.title}" was created`,
+        description: `Job "${job.jobTitle}" was created`,
         completed: true,
       });
     }
@@ -157,11 +159,11 @@ export default function JobReviewQueue() {
       entries.push({
         date: job.talent.submittedAt,
         title: 'Proposal Accepted',
-        description: `${job.talent.talentInfo?.name} was hired for the job`,
+        description: `${job.talentName} was hired for the job`,
         completed: true,
       });
     }
-    if (job.talent?.completionStatus === 'completed' || job.talent?.proofFiles?.length > 0) {
+    if (job.talent?.status === 'completed') {
       entries.push({
         date: job.updatedAt,
         title: 'Proof of Completion Submitted',
@@ -190,9 +192,7 @@ export default function JobReviewQueue() {
     return entries;
   };
 
-  const getProofFiles = (job) => {
-    return job.talent?.proofFiles || [];
-  };
+  const getProofFiles = () => [];
 
   return (
     <div>
@@ -239,7 +239,7 @@ export default function JobReviewQueue() {
           selectedJob ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <ShieldAlert size={16} style={{ color: 'var(--color-warning)' }} />
-              <span>{selectedJob.title}</span>
+              <span>{selectedJob.jobTitle}</span>
             </div>
           ) : ''
         }
@@ -298,38 +298,30 @@ export default function JobReviewQueue() {
                     <div className="detail-field">
                       <div className="detail-label">Status</div>
                       <div className="detail-value">
-                        <StatusBadge status={selectedJob.status} />
+                        <StatusBadge status={selectedJob.jobStatus} />
                       </div>
                     </div>
                     <div className="detail-field">
                       <div className="detail-label">Type</div>
                       <div className="detail-value" style={{ textTransform: 'capitalize' }}>
-                        {selectedJob.type?.replace('-', ' ')}
+                        {selectedJob.hiringOption?.replace('_', ' ')}
                       </div>
                     </div>
                     <div className="detail-field">
-                      <div className="detail-label">Budget</div>
+                      <div className="detail-label">Agreed Price</div>
                       <div className="detail-value">
-                        {formatCurrency(selectedJob.budget)}
+                        {formatCurrency(selectedJob.talent?.agreedPrice || selectedJob.match?.agreedPrice || 0)}
                       </div>
                     </div>
                     <div className="detail-field">
                       <div className="detail-label">Client</div>
-                      <div className="detail-value">{selectedJob.clientInfo?.name || 'Unknown'}</div>
+                      <div className="detail-value">{selectedJob.clientName || 'Unknown'}</div>
                     </div>
                     <div className="detail-field">
                       <div className="detail-label">Talent</div>
                       <div className="detail-value">
-                        {selectedJob.talent?.talentInfo?.name || 'N/A'}
+                        {selectedJob.talentName || 'N/A'}
                       </div>
-                    </div>
-                    <div className="detail-field">
-                      <div className="detail-label">Location</div>
-                      <div className="detail-value">{selectedJob.location || 'N/A'}</div>
-                    </div>
-                    <div className="detail-field">
-                      <div className="detail-label">Category</div>
-                      <div className="detail-value">{selectedJob.category || 'N/A'}</div>
                     </div>
                     <div className="detail-field">
                       <div className="detail-label">Created</div>
@@ -388,37 +380,13 @@ export default function JobReviewQueue() {
               <div className="card">
                 <div className="card-header">
                   <h3>Proof of Completion</h3>
-                  {selectedJob.talent?.talentInfo?.name && (
+                  {selectedJob.talentName && (
                     <span style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>
-                      Submitted by {selectedJob.talent.talentInfo.name}
+                      Submitted by {selectedJob.talentName}
                     </span>
                   )}
                 </div>
-                <div className="card-body">
-                  {getProofFiles(selectedJob).length > 0 ? (
-                    <div>
-                      <EvidenceGallery items={getProofFiles(selectedJob)} />
-                      {selectedJob.talent?.proofOfCompletion &&
-                        !selectedJob.talent?.proofFiles?.some((f) => f.url) && (
-                          <div
-                            style={{
-                              marginTop: '0.75rem',
-                              padding: '0.75rem',
-                              background: 'var(--color-surface)',
-                              borderRadius: 'var(--radius-md)',
-                              fontSize: 13,
-                              lineHeight: 1.6,
-                              wordBreak: 'break-all',
-                            }}
-                          >
-                            <div className="detail-label" style={{ marginBottom: 4 }}>
-                              Raw submission data
-                            </div>
-                            {selectedJob.talent.proofOfCompletion}
-                          </div>
-                        )}
-                    </div>
-                  ) : (
+                  <div className="card-body">
                     <div className="empty-state" style={{ padding: '2rem' }}>
                       <FileText size={36} />
                       <div className="empty-state-text">No proof of completion submitted</div>
@@ -426,10 +394,9 @@ export default function JobReviewQueue() {
                         The talent may not have uploaded files yet.
                       </div>
                     </div>
-                  )}
+                  </div>
                 </div>
-              </div>
-            )}
+              )}
 
             {reviewTab === 'timeline' && (
               <div className="card">
@@ -461,7 +428,7 @@ export default function JobReviewQueue() {
                       <div className="detail-field">
                         <div className="detail-label">Name</div>
                         <div className="detail-value">
-                          {selectedJob.clientInfo?.name || 'Unknown'}
+                          {selectedJob.clientName || selectedJob.clientInfo?.name || 'Unknown'}
                         </div>
                       </div>
                       <div className="detail-field">
@@ -499,11 +466,11 @@ export default function JobReviewQueue() {
                     <h3>
                       <Briefcase size={14} /> Talent/Contractor
                     </h3>
-                    {selectedJob.talent?.talentId && (
+                    {selectedJob.talent?.userId && (
                       <button
                         className="btn btn-ghost btn-sm"
                         onClick={() =>
-                          navigate(`/users/${selectedJob.talent.talentId}`)
+                          navigate(`/users/${selectedJob.talent.userId}`)
                         }
                       >
                         <ExternalLink size={13} /> Profile
@@ -515,34 +482,34 @@ export default function JobReviewQueue() {
                       <div className="detail-grid" style={{ gap: 'var(--space-2)' }}>
                         <div className="detail-field">
                           <div className="detail-label">Name</div>
-                          <div className="detail-value">
-                            {selectedJob.talent.talentInfo?.name || 'Unknown'}
-                          </div>
+                        <div className="detail-value">
+                          {selectedJob.talentName || 'Unknown'}
                         </div>
-                        <div className="detail-field">
-                          <div className="detail-label">Email</div>
-                          <div className="detail-value">
-                            {selectedJob.talent.talentInfo?.email || 'N/A'}
-                          </div>
+                      </div>
+                      <div className="detail-field">
+                        <div className="detail-label">Email</div>
+                        <div className="detail-value">
+                          {selectedJob.talent?.talentInfo?.email || 'N/A'}
                         </div>
-                        <div className="detail-field">
-                          <div className="detail-label">Phone</div>
-                          <div className="detail-value">
-                            {selectedJob.talent.talentInfo?.phone || 'N/A'}
-                          </div>
+                      </div>
+                      <div className="detail-field">
+                        <div className="detail-label">Phone</div>
+                        <div className="detail-value">
+                          {selectedJob.talent?.talentInfo?.phone || 'N/A'}
                         </div>
-                        <div className="detail-field">
-                          <div className="detail-label">Location</div>
-                          <div className="detail-value">
-                            {selectedJob.talent.talentInfo?.location || 'N/A'}
-                          </div>
+                      </div>
+                      <div className="detail-field">
+                        <div className="detail-label">Location</div>
+                        <div className="detail-value">
+                          {selectedJob.talent?.talentInfo?.location || 'N/A'}
                         </div>
-                        <div className="detail-field">
-                          <div className="detail-label">Bid Amount</div>
-                          <div className="detail-value">
-                            {formatCurrency(selectedJob.talent.amount)}
-                          </div>
+                      </div>
+                      <div className="detail-field">
+                        <div className="detail-label">Agreed Price</div>
+                        <div className="detail-value">
+                          {formatCurrency(selectedJob.talent.agreedPrice)}
                         </div>
+                      </div>
                         {selectedJob.talent.talentInfo?.rating > 0 && (
                           <div className="detail-field">
                             <div className="detail-label">Rating</div>
@@ -623,8 +590,8 @@ export default function JobReviewQueue() {
                   <CheckCircle size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
                   <strong>Approve this job?</strong>
                   <br />
-                  Payment of {formatCurrency(actionModal.job.budget)} will be released to{' '}
-                  {actionModal.job.talent?.talentInfo?.name || 'the talent'} and the job will be
+                  Payment of {formatCurrency(actionModal.job.talent?.agreedPrice || 0)} will be released to{' '}
+                  {actionModal.job.talentName || 'the talent'} and the job will be
                   marked as finished.
                 </div>
               ) : (

@@ -1,5 +1,5 @@
 const supabase = require('../db/supabase');
-const { toCamelCase } = require('../utilities/helpers');
+const { toCamelCase, getFullName } = require('../utilities/helpers');
 
 async function enrichAppeals(appeals) {
   if (!appeals || appeals.length === 0) return [];
@@ -8,13 +8,13 @@ async function enrichAppeals(appeals) {
 
   let userMap = {};
   if (userIds.size > 0) {
-    const { data: users } = await supabase.from('profiles').select('id, name, role').in('id', [...userIds]);
-    if (users) users.forEach(u => { userMap[u.id] = u; });
+    const { data: users } = await supabase.from('users_table').select('id, first_name, last_name, role').in('id', [...userIds]);
+    if (users) users.forEach(u => { userMap[u.id] = { ...u, fullName: getFullName(u) }; });
   }
 
   return appeals.map(a => ({
     ...toCamelCase(a),
-    userName: userMap[a.user_id]?.name || a.user_id,
+    userName: userMap[a.user_id]?.fullName || a.user_id,
     userRole: userMap[a.user_id]?.role || null,
     timeline: a.timeline || [],
   }));

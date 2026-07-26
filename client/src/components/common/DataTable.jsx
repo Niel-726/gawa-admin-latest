@@ -9,6 +9,7 @@ export default function DataTable({
   pageSize = 10,
   sortable = true,
   emptyMessage = 'No records found',
+  loading = false,
 }) {
   const [sortKey, setSortKey] = useState(null);
   const [sortDir, setSortDir] = useState('asc');
@@ -25,6 +26,14 @@ export default function DataTable({
   };
 
   const safeData = Array.isArray(data) ? data : [];
+
+  if (loading) {
+    return (
+      <div className="empty-state" style={{ padding: '2rem' }}>
+        <div className="empty-state-text">Loading...</div>
+      </div>
+    );
+  }
 
   const sorted = useMemo(() => {
     if (!sortKey) return safeData;

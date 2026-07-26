@@ -1,6 +1,8 @@
 const { createClient } = require('@supabase/supabase-js');
 const config = require('../config');
 
+let supabase;
+
 if (!config.supabaseUrl || !config.supabaseServiceRoleKey) {
   if ((process.env.NODE_ENV || 'development') === 'production') {
     console.error('[Supabase] Missing SUPABASE_URL or SUPABASE_SERVICE_ROLE_KEY in environment');
@@ -8,7 +10,7 @@ if (!config.supabaseUrl || !config.supabaseServiceRoleKey) {
   }
 
   console.warn('[Supabase] Supabase credentials not configured; running without live database client');
-  module.exports = {
+  supabase = {
     from() {
       return {
         select() { return this; },
@@ -37,20 +39,19 @@ if (!config.supabaseUrl || !config.supabaseServiceRoleKey) {
       },
     },
   };
-  return;
-}
-
-const supabase = createClient(config.supabaseUrl, config.supabaseServiceRoleKey, {
-  auth: {
-    autoRefreshToken: false,
-    persistSession: false,
-    detectSessionInUrl: false,
-  },
-  global: {
-    headers: {
-      Authorization: `Bearer ${config.supabaseServiceRoleKey}`,
+} else {
+  supabase = createClient(config.supabaseUrl, config.supabaseServiceRoleKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+      detectSessionInUrl: false,
     },
-  },
-});
+    global: {
+      headers: {
+        Authorization: `Bearer ${config.supabaseServiceRoleKey}`,
+      },
+    },
+  });
+}
 
 module.exports = supabase;

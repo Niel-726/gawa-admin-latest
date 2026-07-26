@@ -12,6 +12,19 @@ export default function RentalDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
 
+  // Guard against missing or invalid IDs
+  if (!id || id === 'undefined' || id === 'null') {
+    return (
+      <div>
+        <Header title="Rental Not Found" />
+        <div className="empty-state">
+          <div className="empty-state-text">Rental not found</div>
+          <button className="btn btn-outline mt-4" onClick={() => navigate('/rentals')}>Back to Rentals</button>
+        </div>
+      </div>
+    );
+  }
+
   const { data: rental, loading, refetch } = useApiData(() => getRentalById(id), [id], {
     defaultValue: null,
     transform: (r) => r?.data ?? r,

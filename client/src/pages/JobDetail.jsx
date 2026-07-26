@@ -13,7 +13,7 @@ import StatusBadge from '../components/common/StatusBadge';
 import NotesPanel from '../components/common/NotesPanel';
 import EvidenceGallery from '../components/common/EvidenceGallery';
 import ConfirmModal from '../components/common/ConfirmModal';
-import { Check, Circle, ChevronRight } from 'lucide-react';
+import { Check } from 'lucide-react';
 
 export default function JobDetail() {
   const { id } = useParams();
@@ -21,18 +21,31 @@ export default function JobDetail() {
   const { user: currentUser } = useAuth();
   const { can } = usePermissions(currentUser?.role);
   const { addNotification } = useNotifications();
-  const [activeTab, setActiveTab] = useState('proposals');
+  const [activeTab, setActiveTab] = useState('matches');
   const [showConfirm, setShowConfirm] = useState(null);
   const [removeConfirmText, setRemoveConfirmText] = useState('');
   const [doAddNote] = useMutation(entityNotesApi.add);
 
+  // Guard against missing or invalid IDs
+  if (!id || id === 'undefined' || id === 'null') {
+    return (
+      <div>
+        <Header title="Job Post Not Found" />
+        <div className="empty-state">
+          <div className="empty-state-text">Job post not found</div>
+          <button className="btn btn-outline mt-4" onClick={() => navigate('/jobs')}>Back to Jobs</button>
+        </div>
+      </div>
+    );
+  }
+
   const { data: jobNotes, refetch: refetchJobNotes } = useApiData(
-    () => entityNotesApi.list('jobs', id).catch(() => []),
+    () => entityNotesApi.list('job_posts', id).catch(() => []),
     [id],
     { defaultValue: [], transform: (r) => r?.data ?? r ?? [] }
   );
 
-  const { data: job, loading, refetch } = useApiData(() => getJobById(id), [id], {
+  const { data: job, loading, error, refetch } = useApiData(() => getJobById(id), [id], {
     defaultValue: null,
     transform: (r) => r?.data ?? r,
   });
@@ -40,8 +53,20 @@ export default function JobDetail() {
   if (loading) {
     return (
       <div>
-        <Header title="Job" />
+        <Header title="Job Post" />
         <div className="page-loading"><div className="page-loading__spinner" /></div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div>
+        <Header title="Error Loading Job" />
+        <div className="empty-state">
+          <div className="empty-state-text">Error loading job post: {error}</div>
+          <button className="btn btn-outline mt-4" onClick={() => navigate('/jobs')}>Back to Jobs</button>
+        </div>
       </div>
     );
   }
@@ -49,20 +74,18 @@ export default function JobDetail() {
   if (!job) {
     return (
       <div>
-        <Header title="Job Not Found" />
+        <Header title="Job Post Not Found" />
         <div className="empty-state">
-          <div className="empty-state-text">Job not found</div>
+          <div className="empty-state-text">Job post not found</div>
           <button className="btn btn-outline mt-4" onClick={() => navigate('/jobs')}>Back to Jobs</button>
         </div>
       </div>
     );
   }
 
-  const proposals = job.proposals || [];
-  const acceptedProp = proposals.find((p) => p.id === job.acceptedProposalId);
-  const tasks = job.tasks || [];
-  const allTasksDone = tasks.length > 0 && tasks.every((t) => t.status === 'completed');
-  const taskProgress = tasks.length > 0 ? Math.round((tasks.filter((t) => t.status === 'completed').length / tasks.length) * 100) : 0;
+  const matches = job.matches || [];
+  const acceptedMatch = matches.find((m) => m.status === 'accepted');
+  const completions = job.completions || [];
 
   const handleAction = async (action) => {
     try {
@@ -75,17 +98,16 @@ export default function JobDetail() {
 
   return (
     <div>
-      <Header title={job.title} />
+      <Header title={job.jobTitle} />
       <div className="card">
         <div className="card-body" style={{ padding: 'var(--space-3) var(--space-5)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '0.5rem' }}>
             <div>
-              <h2 style={{ fontSize: '1.125rem', fontWeight: 700 }}>{job.title}</h2>
+              <h2 style={{ fontSize: '1.125rem', fontWeight: 700 }}>{job.jobTitle}</h2>
               <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', color: 'var(--color-text-muted)', fontSize: 13, marginTop: 2 }}>
                 <span>by {job.clientName}</span>
-                <span>{job.category}</span>
-                <span>{job.type}</span>
-                <span>{job.location}</span>
+                <span>{job.hiringOption?.replace(/_/g, ' ')}</span>
+                {job.jobAddress && <span>{job.jobAddress}</span>}
               </div>
             </div>
             <div style={{ display: 'flex', gap: '0.375rem' }}>
@@ -96,17 +118,17 @@ export default function JobDetail() {
           </div>
 
           <div className="detail-grid" style={{ gap: 'var(--space-3)' }}>
-            <div className="detail-field"><div className="detail-label">Status</div><div className="detail-value"><StatusBadge status={job.status} /></div></div>
-            <div className="detail-field"><div className="detail-label">Budget</div><div className="detail-value">{formatCurrency(job.budget)}</div></div>
-            <div className="detail-field"><div className="detail-label">Deadline</div><div className="detail-value">{formatDate(job.deadline)}</div></div>
-            <div className="detail-field"><div className="detail-label">Proposals</div><div className="detail-value">{job.proposalCount || 0}</div></div>
+            <div className="detail-field"><div className="detail-label">Status</div><div className="detail-value"><StatusBadge status={job.jobStatus} /></div></div>
+            <div className="detail-field"><div className="detail-label">Preferred Start</div><div className="detail-value">{job.preferredStartTime ? formatDate(job.preferredStartTime) : 'Not set'}</div></div>
+            <div className="detail-field"><div className="detail-label">Matches</div><div className="detail-value">{job.matchCount || 0}</div></div>
             <div className="detail-field"><div className="detail-label">Created</div><div className="detail-value">{formatDate(job.createdAt)}</div></div>
-            <div className="detail-field"><div className="detail-label">Flags</div><div className="detail-value">{job.flags > 0 ? <StatusBadge status="flagged" /> : 'None'}</div></div>
+            <div className="detail-field"><div className="detail-label">Flags</div><div className="detail-value">{job.flags?.length > 0 ? <StatusBadge status="flagged" label={job.flags.length} /> : 'None'}</div></div>
+            <div className="detail-field"><div className="detail-label">Payment Method</div><div className="detail-value">{job.paymentMethod || 'Not specified'}</div></div>
           </div>
-          {job.description && (
+          {job.jobDescription && (
             <div style={{ marginTop: '0.5rem' }}>
               <div className="detail-label" style={{ marginBottom: '0.25rem' }}>Description</div>
-              <p style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--color-text-muted)' }}>{job.description}</p>
+              <p style={{ fontSize: 13, lineHeight: 1.6, color: 'var(--color-text-muted)' }}>{job.jobDescription}</p>
             </div>
           )}
           {job.skills?.length > 0 && (
@@ -120,14 +142,7 @@ export default function JobDetail() {
 
           {(() => {
             const images = [];
-            if (job.images?.length) images.push(...job.images.map((u) => (typeof u === 'string' ? { url: u, label: 'Job Image' } : u)));
-            const acceptedProp = (job.proposals || []).find((p) => p.id === job.acceptedProposalId);
-            if (acceptedProp?.proofFiles?.length) images.push(...acceptedProp.proofFiles.map((f) => (typeof f === 'string' ? { url: f, label: 'Proof of Completion' } : f)));
-            if (job.tasks?.length) {
-              job.tasks.forEach((t) => {
-                if (t.proofFiles?.length) images.push(...t.proofFiles.map((f) => (typeof f === 'string' ? { url: f, label: t.name } : f)));
-              });
-            }
+            if (job.supportingImagesUrl?.length) images.push(...job.supportingImagesUrl.map((u) => (typeof u === 'string' ? { url: u, label: 'Job Image' } : u)));
             return images.length > 0 ? (
               <div style={{ marginTop: '0.75rem' }}>
                 <div className="detail-label" style={{ marginBottom: '0.375rem' }}>Images</div>
@@ -140,79 +155,51 @@ export default function JobDetail() {
 
       <div className="detail-strip" style={{ marginTop: 'var(--space-3)', gap: 'var(--space-3)' }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <Tabs tabs={['proposals', 'tasks']} activeTab={activeTab} onChange={setActiveTab} />
+          <Tabs tabs={['matches', 'completions']} activeTab={activeTab} onChange={setActiveTab} />
           <div className="tab-content" style={{ marginTop: 'var(--space-3)' }}>
-            {activeTab === 'proposals' && (
+            {activeTab === 'matches' && (
               <div className="card">
                 <div className="card-header">
-                  <h3>Proposals</h3>
-                  {proposals.length > 0 && <span style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>{proposals.length} total</span>}
+                  <h3>Matches</h3>
+                  {matches.length > 0 && <span style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>{matches.length} total</span>}
                 </div>
                 <div className="card-body">
-                  {acceptedProp && (
+                  {acceptedMatch && (
                     <div style={{ marginBottom: '1rem', padding: '0.75rem', background: 'var(--color-surface)', borderRadius: 'var(--radius-md)', outline: '2px solid var(--color-success)', outlineOffset: '-1px' }}>
-                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-success)', marginBottom: 6 }}><Check size={14} /> Accepted Proposal</div>
+                      <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--color-success)', marginBottom: 6 }}><Check size={14} /> Accepted Match</div>
                       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                         <span style={{ fontSize: 13 }}>
                           <strong
                             className="cell-link"
-                            onClick={(e) => { e.stopPropagation(); navigate(`/users/${acceptedProp.talentId}`); }}
+                            onClick={(e) => { e.stopPropagation(); navigate(`/users/${acceptedMatch.userId}`); }}
                           >
-                            {acceptedProp.talentName}
+                            {acceptedMatch.userName}
                           </strong>
-                          {' '}- {formatCurrency(acceptedProp.amount)}
+                          {' '}- {formatCurrency(acceptedMatch.agreedPrice)}
                         </span>
-                        <StatusBadge status={acceptedProp.completionStatus || 'pending'} label={acceptedProp.completionStatus || 'Not started'} />
+                        <StatusBadge status={acceptedMatch.status} />
                       </div>
-                      {acceptedProp.description && (
-                        <div style={{ marginTop: 6 }}>
-                          <div className="detail-label" style={{ marginBottom: 2, fontSize: 12 }}>Description</div>
-                          <div style={{ fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>
-                            {acceptedProp.description}
-                          </div>
-                        </div>
-                      )}
-                      {acceptedProp.coverLetter && (
-                        <div style={{ marginTop: 6 }}>
-                          <div className="detail-label" style={{ marginBottom: 2, fontSize: 12 }}>Cover Letter</div>
-                          <div style={{ fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>
-                            {acceptedProp.coverLetter}
-                          </div>
-                        </div>
-                      )}
                     </div>
                   )}
-                  {proposals.length === 0 ? (
-                    <div className="empty-state" style={{ padding: 'var(--space-8) var(--space-5)' }}><div className="empty-state-text">No proposals yet</div></div>
+                  {matches.length === 0 ? (
+                    <div className="empty-state" style={{ padding: 'var(--space-8) var(--space-5)' }}><div className="empty-state-text">No matches yet</div></div>
                   ) : (
-                    proposals.map((p) => (
-                      <div key={p.id} className="proposal-card" style={{ marginBottom: '0.75rem', padding: 'var(--space-4) var(--space-5)' }}>
+                    matches.map((m) => (
+                      <div key={m.jobMatchId || m.id} className="proposal-card" style={{ marginBottom: '0.75rem', padding: 'var(--space-4) var(--space-5)' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                           <span
                             className="cell-link"
                             style={{ fontWeight: 600, fontSize: 13 }}
-                            onClick={(e) => { e.stopPropagation(); navigate(`/users/${p.talentId}`); }}
+                            onClick={(e) => { e.stopPropagation(); navigate(`/users/${m.userId}`); }}
                           >
-                            {p.talentName}
+                            {m.userName}
                           </span>
-                          <span style={{ fontSize: 13 }}>{formatCurrency(p.amount)}</span>
+                          <span style={{ fontSize: 13 }}>{formatCurrency(m.agreedPrice)}</span>
                         </div>
-                        {p.description && (
-                          <div style={{ marginBottom: 4 }}>
-                            <div className="detail-label" style={{ marginBottom: 2, fontSize: 12 }}>Description</div>
-                            <div style={{ fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>{p.description}</div>
-                          </div>
-                        )}
-                        {p.coverLetter && (
-                          <div style={{ marginBottom: 4 }}>
-                            <div className="detail-label" style={{ marginBottom: 2, fontSize: 12 }}>Cover Letter</div>
-                            <div style={{ fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5 }}>{p.coverLetter}</div>
-                          </div>
-                        )}
                         <div style={{ fontSize: 12, color: 'var(--color-text-muted)', display: 'flex', gap: '0.75rem', alignItems: 'center' }}>
-                          <span>GP Used: {p.galawPointsUsed}</span>
-                          <span><StatusBadge status={p.status} /></span>
-                          <span>{formatDate(p.submittedAt)}</span>
+                          <span>Connections: {m.connections || 0}</span>
+                          <span><StatusBadge status={m.status} /></span>
+                          <span>{formatDate(m.matchedAt)}</span>
                         </div>
                       </div>
                     ))
@@ -220,39 +207,37 @@ export default function JobDetail() {
                 </div>
               </div>
             )}
-            {activeTab === 'tasks' && (
+            {activeTab === 'completions' && (
               <div className="card">
                 <div className="card-header">
-                  <h3>Tasks & Milestones</h3>
-                  {tasks.length > 0 && (
+                  <h3>Completions</h3>
+                  {completions.length > 0 && (
                     <span style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>
-                      {taskProgress}% complete ({tasks.filter((t) => t.status === 'completed').length}/{tasks.length} tasks)
+                      {completions.filter((c) => c.confirmedAt).length}/{completions.length} confirmed
                     </span>
                   )}
                 </div>
                 <div className="card-body">
-                  {tasks.length === 0 ? (
-                    <div className="empty-state"><div className="empty-state-text">No tasks configured for this job.</div></div>
+                  {completions.length === 0 ? (
+                    <div className="empty-state"><div className="empty-state-text">No completions recorded.</div></div>
                   ) : (
-                    <>
-                      <div style={{ marginBottom: '0.75rem', background: 'var(--color-surface)', borderRadius: 'var(--radius-md)', height: 6, overflow: 'hidden' }}>
-                        <div style={{ width: `${taskProgress}%`, height: '100%', background: taskProgress === 100 ? 'var(--color-success)' : 'var(--color-accent)', borderRadius: 'var(--radius-md)', transition: 'width 0.3s' }} />
-                      </div>
-                      {tasks.map((task) => (
-                        <div key={task.id} className="task-card">
-                          <div className="task-card-left">
-                            <div className={`task-status-icon ${task.status === 'completed' ? 'done' : task.status === 'in-progress' ? 'active' : ''}`}>
-                              {task.status === 'completed' ? <Check size={14} /> : <div style={{ width: 8, height: 8, borderRadius: '50%', background: task.status === 'in-progress' ? 'var(--color-warning)' : 'var(--color-border)' }} />}
-                            </div>
-                            <div>
-                              <div className="task-card-name" style={{ fontSize: 13 }}>{task.name}</div>
-                              {task.milestone && <div className="task-card-milestone"><ChevronRight size={10} /> {task.milestone}</div>}
-                            </div>
-                          </div>
-                          <StatusBadge status={task.status} />
+                    completions.map((c) => (
+                      <div key={c.jobCompletionId || c.id} style={{ padding: '0.75rem', borderBottom: '1px solid var(--color-divider)' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                          <span style={{ fontSize: 13, fontWeight: 600 }}>{c.message || 'Completion request'}</span>
+                          <StatusBadge status={c.confirmedAt ? 'completed' : 'pending'} label={c.confirmedAt ? 'Confirmed' : 'Pending'} />
                         </div>
-                      ))}
-                    </>
+                        {c.supportingImagesUrl && (
+                          <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
+                            <a href={c.supportingImagesUrl} target="_blank" rel="noreferrer">View attachment</a>
+                          </div>
+                        )}
+                        <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 2 }}>
+                          Requested: {formatDate(c.requestedAt)}
+                          {c.confirmedAt && <> · Confirmed: {formatDate(c.confirmedAt)}</>}
+                        </div>
+                      </div>
+                    ))
                   )}
                 </div>
               </div>
@@ -267,8 +252,8 @@ export default function JobDetail() {
               notes={jobNotes}
               onAddNote={async (note) => {
                 try {
-                  await doAddNote('jobs', id, note.text);
-                  addNotification('moderation_decision', 'Note Added on Job', `Note added to job "${job.title}"`, `/jobs/${job.id}`);
+                  await doAddNote('job_posts', id, note.text);
+                  addNotification('moderation_decision', 'Note Added on Job', `Note added to job "${job.jobTitle}"`, `/jobs/${id}`);
                   refetchJobNotes();
                 } catch (err) { console.error('Add note failed:', err); }
               }}
@@ -281,22 +266,22 @@ export default function JobDetail() {
         <div className="modal-overlay" onClick={() => { setShowConfirm(null); setRemoveConfirmText(''); }}>
           <div className="modal" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
-              <h3>Remove Job</h3>
+              <h3>Remove Job Post</h3>
               <button className="modal-close" onClick={() => { setShowConfirm(null); setRemoveConfirmText(''); }}>
                 <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
               </button>
             </div>
             <div className="modal-body">
               <div style={{ padding: '0.75rem', background: 'var(--color-error-subtle, #fee2e2)', borderRadius: 'var(--radius-md)', marginBottom: '1rem', border: '1px solid var(--color-error)', color: 'var(--color-error)' }}>
-                <strong>This action cannot be undone.</strong> The job and all its proposals will be removed.
+                <strong>This action cannot be undone.</strong> The job post and all its matches will be removed.
               </div>
               <p style={{ color: 'var(--color-text-muted)', lineHeight: 1.6, marginBottom: '0.75rem' }}>
-                To confirm, type the job title <strong>"{job.title}"</strong> below:
+                To confirm, type the job title <strong>"{job.jobTitle}"</strong> below:
               </p>
               <input
                 type="text"
                 className="form-input"
-                placeholder={`Type "${job.title}" to confirm`}
+                placeholder={`Type "${job.jobTitle}" to confirm`}
                 value={removeConfirmText}
                 onChange={(e) => setRemoveConfirmText(e.target.value)}
                 style={{
@@ -315,15 +300,15 @@ export default function JobDetail() {
               <button className="btn btn-outline" onClick={() => { setShowConfirm(null); setRemoveConfirmText(''); }}>Cancel</button>
               <button
                 className="btn btn-danger"
-                disabled={removeConfirmText !== job?.title}
+                disabled={removeConfirmText !== job?.jobTitle}
                 onClick={() => {
-                  if (removeConfirmText === job?.title) {
+                  if (removeConfirmText === job?.jobTitle) {
                     handleAction('remove');
                     setRemoveConfirmText('');
                   }
                 }}
               >
-                Remove Job
+                Remove Job Post
               </button>
             </div>
           </div>
@@ -331,8 +316,8 @@ export default function JobDetail() {
       ) : (
         <ConfirmModal
           open={!!showConfirm}
-          title="Flag Job"
-          message="Flag this job for review?"
+          title="Flag Job Post"
+          message="Flag this job post for review?"
           confirmLabel="Flag"
           variant="warning"
           onConfirm={() => handleAction('flag')}

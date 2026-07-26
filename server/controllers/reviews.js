@@ -1,5 +1,5 @@
 const supabase = require('../db/supabase');
-const { toCamelCase } = require('../utilities/helpers');
+const { toCamelCase, getFullName } = require('../utilities/helpers');
 
 async function listReviews(req, res) {
   const { page = 1, limit = 20, status, targetType, flagsGt } = req.query;
@@ -29,10 +29,10 @@ async function listReviews(req, res) {
   let userMap = {};
   if (userIds.size > 0) {
     const { data: users } = await supabase
-      .from('profiles')
-      .select('id, name')
+      .from('users_table')
+      .select('id, first_name, last_name')
       .in('id', [...userIds]);
-    if (users) users.forEach((u) => { userMap[u.id] = u.name; });
+    if (users) users.forEach((u) => { userMap[u.id] = getFullName(u); });
   }
 
   const enriched = (data || []).map((r) => ({
@@ -58,21 +58,20 @@ async function getReviewById(req, res) {
   if (error || !review) return res.status(404).json({ error: 'Review not found' });
 
   const { data: reviewer } = await supabase
-    .from('profiles')
-    .select('name')
+    .from('users_table')
+    .select('first_name, last_name')
     .eq('id', review.reviewer_id)
     .single();
 
-  // target_type values are always user roles (talent, equipment_owner, contractor)
   const { data: target } = review.target_id
-    ? await supabase.from('profiles').select('name').eq('id', review.target_id).single()
+    ? await supabase.from('users_table').select('first_name, last_name').eq('id', review.target_id).single()
     : { data: null };
 
   res.json({
     data: {
       ...toCamelCase(review),
-      reviewerName: reviewer?.name || review.reviewer_id,
-      targetName: target?.name || review.target_id,
+      reviewerName: reviewer ? getFullName(reviewer) : review.reviewer_id,
+      targetName: target ? getFullName(target) : review.target_id,
     },
   });
 }

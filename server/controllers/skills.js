@@ -1,8 +1,6 @@
 const supabase = require('../db/supabase');
 const { toCamelCase } = require('../utilities/helpers');
 
-const VALID_ENTITY_TYPES = ['profile', 'job', 'listing'];
-
 async function listSkills(req, res) {
   const { data, error } = await supabase.from('skills').select('*').order('skill_name', { ascending: true });
   if (error) return res.status(500).json({ error: error.message });
@@ -48,15 +46,31 @@ async function deleteSkill(req, res) {
 
 async function listEntitySkills(req, res) {
   const { entityType, entityId } = req.params;
-  if (!VALID_ENTITY_TYPES.includes(entityType)) {
-    return res.status(400).json({ error: `Invalid entity type. Must be one of: ${VALID_ENTITY_TYPES.join(', ')}` });
+
+  let table;
+  let fkColumn;
+  let fkColumn2;
+  switch (entityType) {
+    case 'job':
+      table = 'job_skills';
+      fkColumn = 'job_post_id';
+      break;
+    case 'profile':
+      table = 'user_skills';
+      fkColumn = 'user_id';
+      break;
+    case 'listing':
+      table = 'equipment_listing_skill';
+      fkColumn = 'listing_id';
+      break;
+    default:
+      return res.status(400).json({ error: 'Invalid entity type. Must be one of: job, profile, listing' });
   }
 
   const { data, error } = await supabase
-    .from('entity_skills')
-    .select('*, skills(skill_name)')
-    .eq('entity_id', entityId)
-    .eq('entity_type', entityType);
+    .from(table)
+    .select(`*, skills(skill_name)`)
+    .eq(fkColumn, entityId);
 
   if (error) return res.status(500).json({ error: error.message });
   res.json({
@@ -70,15 +84,30 @@ async function listEntitySkills(req, res) {
 async function assignEntitySkill(req, res) {
   const { entityType, entityId } = req.params;
   const { skillId } = req.body;
-
-  if (!VALID_ENTITY_TYPES.includes(entityType)) {
-    return res.status(400).json({ error: `Invalid entity type. Must be one of: ${VALID_ENTITY_TYPES.join(', ')}` });
-  }
   if (!skillId) return res.status(400).json({ error: 'skillId is required' });
 
+  let table;
+  let insertData;
+  switch (entityType) {
+    case 'job':
+      table = 'job_skills';
+      insertData = { job_post_id: entityId, skill_id: skillId };
+      break;
+    case 'profile':
+      table = 'user_skills';
+      insertData = { user_id: entityId, skill_id: skillId };
+      break;
+    case 'listing':
+      table = 'equipment_listing_skill';
+      insertData = { listing_id: entityId, skill_id: skillId };
+      break;
+    default:
+      return res.status(400).json({ error: 'Invalid entity type. Must be one of: job, profile, listing' });
+  }
+
   const { data, error } = await supabase
-    .from('entity_skills')
-    .insert({ entity_id: entityId, entity_type: entityType, skill_id: skillId })
+    .from(table)
+    .insert(insertData)
     .select()
     .single();
 
@@ -92,15 +121,29 @@ async function assignEntitySkill(req, res) {
 async function removeEntitySkill(req, res) {
   const { entityType, entityId, skillId } = req.params;
 
-  if (!VALID_ENTITY_TYPES.includes(entityType)) {
-    return res.status(400).json({ error: `Invalid entity type. Must be one of: ${VALID_ENTITY_TYPES.join(', ')}` });
+  let table;
+  let filterKey;
+  switch (entityType) {
+    case 'job':
+      table = 'job_skills';
+      filterKey = 'job_post_id';
+      break;
+    case 'profile':
+      table = 'user_skills';
+      filterKey = 'user_id';
+      break;
+    case 'listing':
+      table = 'equipment_listing_skill';
+      filterKey = 'listing_id';
+      break;
+    default:
+      return res.status(400).json({ error: 'Invalid entity type. Must be one of: job, profile, listing' });
   }
 
   const { error } = await supabase
-    .from('entity_skills')
+    .from(table)
     .delete()
-    .eq('entity_id', entityId)
-    .eq('entity_type', entityType)
+    .eq(filterKey, entityId)
     .eq('skill_id', skillId);
 
   if (error) return res.status(500).json({ error: error.message });

@@ -29,14 +29,15 @@ router.use('/notes', require('./notes'));
 router.use('/settings', require('./settings'));
 router.use('/entity-notes', require('./entityNotes'));
 router.use('/completions', require('./completions'));
-// Task routes are mounted under jobs (must be BEFORE the generic /jobs/:id route)
-router.use('/jobs/:jobId/tasks', require('./tasks'));
+// Completion routes are mounted under matches
+router.use('/matches/:matchId/completions', require('./tasks'));
 
 // Schema-aligned routes (migration 003 — new tables)
 router.use('/roles', require('./roles'));
 router.use('/skills', require('./skills'));
 router.use('/assessments-tests', require('./assessmentsTests'));
 router.use('/wallets', require('./wallets'));
+router.use('/flags', require('./flags'));
 
 router.get('/health', (req, res) => {
   res.json({ status: 'ok', service: 'GAWA Admin API', version: '1.0.0', timestamp: new Date().toISOString() });

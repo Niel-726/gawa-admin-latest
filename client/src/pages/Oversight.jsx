@@ -75,7 +75,7 @@ const appealFilters = [
 ];
 
 const unifiedColumns = [
-  { key: 'title', label: 'Case', render: (row) => <span className="cell-link">{row.title || row.id}</span> },
+  { key: 'title', label: 'Case', render: (row) => <span className="cell-link">{row.jobTitle || row.jobPostId || row.id}</span> },
   {
     key: '_source', label: 'Source', render: (row) => (
       <StatusBadge status={row._source === 'dispute' ? 'dispute' : row._source === 'incident' ? 'incident' : 'report'} />
@@ -140,21 +140,21 @@ function JobReviewQueueTab() {
     const q = search.toLowerCase();
     return items.filter(
       (j) =>
-        j.title?.toLowerCase().includes(q) ||
-        j.clientInfo?.name?.toLowerCase().includes(q) ||
-        j.talent?.talentInfo?.name?.toLowerCase().includes(q)
+        j.jobTitle?.toLowerCase().includes(q) ||
+        j.clientName?.toLowerCase().includes(q) ||
+        j.talentName?.toLowerCase().includes(q)
     );
   }, [search, items]);
 
   const buildTimeline = (job) => {
     const entries = [];
     if (job.createdAt) {
-      entries.push({ date: job.createdAt, title: 'Job Posted', description: `Job "${job.title}" was created`, completed: true });
+      entries.push({ date: job.createdAt, title: 'Job Posted', description: `Job "${job.jobTitle}" was created`, completed: true });
     }
     if (job.talent?.submittedAt) {
-      entries.push({ date: job.talent.submittedAt, title: 'Proposal Accepted', description: `${job.talent.talentInfo?.name} was hired`, completed: true });
+      entries.push({ date: job.talent.submittedAt, title: 'Proposal Accepted', description: `${job.talentName} was hired`, completed: true });
     }
-    if (job.talent?.completionStatus === 'completed' || job.talent?.proofFiles?.length > 0) {
+    if (job.talent?.status === 'completed') {
       entries.push({ date: job.updatedAt, title: 'Proof of Completion Submitted', description: 'Talent marked job as done and submitted proof', completed: true });
     }
     if (job._source === 'escalated') {
@@ -166,14 +166,17 @@ function JobReviewQueueTab() {
     return entries;
   };
 
-  const getProofFiles = (job) => job.talent?.proofFiles || [];
+  const getProofFiles = () => [];
 
   const handleResolve = async () => {
     if (!action || !note.trim()) return;
     setProcessing(true);
     try {
-      const response = await doResolve(action.job.id, { action: action.action, adminNote: note.trim() }, action.job._source);
-      addNotification('moderation_decision', `Job Review ${action.action === 'approve' ? 'Approved' : 'Rejected'}`, `${action.job.title} — ${note.trim()}`, `/jobs/${action.job.id}`);
+      const resolveId = action.job._source === 'disputed'
+        ? (action.job.match?.jobMatchId || action.job.talent?.jobMatchId || action.job.id)
+        : (action.job.jobPostId || action.job.id);
+      const response = await doResolve(resolveId, { action: action.action, adminNote: note.trim() }, action.job._source);
+      addNotification('moderation_decision', `Job Review ${action.action === 'approve' ? 'Approved' : 'Rejected'}`, `${action.job.jobTitle} — ${note.trim()}`, `/jobs/${action.job.jobPostId || action.job.id}`);
       setAction(null);
       setSelected(null);
       setNote('');
@@ -185,10 +188,10 @@ function JobReviewQueueTab() {
 
   const columns = [
     {
-      key: 'title', label: 'Job', render: (row) => (
+      key: 'jobTitle', label: 'Job', render: (row) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <ShieldAlert size={15} style={{ color: 'var(--color-warning)', flexShrink: 0 }} />
-          <span className="cell-link">{row.title}</span>
+          <span className="cell-link">{row.jobTitle}</span>
         </div>
       ),
     },
@@ -197,9 +200,9 @@ function JobReviewQueueTab() {
         <StatusBadge status={row._source === 'disputed' ? 'disputed' : 'no-response'} />
       ),
     },
-    { key: 'clientName', label: 'Client', render: (row) => row.clientInfo?.name || row.clientId?.slice(0, 8) || 'Unknown' },
-    { key: 'talentName', label: 'Talent/Contractor', render: (row) => row.talent?.talentInfo?.name || 'N/A' },
-    { key: 'budget', label: 'Budget', render: (row) => formatCurrency(row.budget) },
+    { key: 'clientName', label: 'Client', render: (row) => row.clientName || row.clientId?.slice(0, 8) || 'Unknown' },
+    { key: 'talentName', label: 'Talent/Contractor', render: (row) => row.talentName || 'N/A' },
+    { key: 'agreedPrice', label: 'Agreed Price', render: (row) => formatCurrency(row.talent?.agreedPrice || row.match?.agreedPrice || 0) },
     { key: 'updatedAt', label: 'Age', render: (row) => <span title={formatDateTime(row.updatedAt)}>{timeAgo(row.updatedAt)}</span> },
     {
       key: 'actions', label: '', width: '100px', render: (row) => (
@@ -229,7 +232,7 @@ function JobReviewQueueTab() {
         title={selected ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <ShieldAlert size={16} style={{ color: 'var(--color-warning)' }} />
-            <span>{selected.title}</span>
+            <span>{selected.jobTitle}</span>
           </div>
         ) : ''}
       >
@@ -258,13 +261,11 @@ function JobReviewQueueTab() {
             {tab === 'details' && (
               <div className="card"><div className="card-body">
                 <div className="detail-grid" style={{ gap: 'var(--space-3)' }}>
-                  <div className="detail-field"><div className="detail-label">Status</div><div className="detail-value"><StatusBadge status={selected.status} /></div></div>
-                  <div className="detail-field"><div className="detail-label">Type</div><div className="detail-value" style={{ textTransform: 'capitalize' }}>{selected.type?.replace('-', ' ')}</div></div>
-                  <div className="detail-field"><div className="detail-label">Budget</div><div className="detail-value">{formatCurrency(selected.budget)}</div></div>
-                  <div className="detail-field"><div className="detail-label">Client</div><div className="detail-value">{selected.clientInfo?.name || 'Unknown'}</div></div>
-                  <div className="detail-field"><div className="detail-label">Talent</div><div className="detail-value">{selected.talent?.talentInfo?.name || 'N/A'}</div></div>
-                  <div className="detail-field"><div className="detail-label">Location</div><div className="detail-value">{selected.location || 'N/A'}</div></div>
-                  <div className="detail-field"><div className="detail-label">Category</div><div className="detail-value">{selected.category || 'N/A'}</div></div>
+                  <div className="detail-field"><div className="detail-label">Status</div><div className="detail-value"><StatusBadge status={selected.jobStatus} /></div></div>
+                  <div className="detail-field"><div className="detail-label">Type</div><div className="detail-value" style={{ textTransform: 'capitalize' }}>{selected.hiringOption?.replace('_', ' ')}</div></div>
+                  <div className="detail-field"><div className="detail-label">Agreed Price</div><div className="detail-value">{formatCurrency(selected.talent?.agreedPrice || selected.match?.agreedPrice || 0)}</div></div>
+                  <div className="detail-field"><div className="detail-label">Client</div><div className="detail-value">{selected.clientName || 'Unknown'}</div></div>
+                  <div className="detail-field"><div className="detail-label">Talent</div><div className="detail-value">{selected.talentName || 'N/A'}</div></div>
                   <div className="detail-field"><div className="detail-label">Created</div><div className="detail-value">{formatDateTime(selected.createdAt)}</div></div>
                   <div className="detail-field"><div className="detail-label">Updated</div><div className="detail-value">{formatDateTime(selected.updatedAt)}</div></div>
                 </div>
@@ -275,7 +276,7 @@ function JobReviewQueueTab() {
               <div className="card">
                 <div className="card-header">
                   <h3>Proof of Completion</h3>
-                  {selected.talent?.talentInfo?.name && <span style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Submitted by {selected.talent.talentInfo.name}</span>}
+                  {selected.talentName && <span style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>Submitted by {selected.talentName}</span>}
                 </div>
                 <div className="card-body">
                   {getProofFiles(selected).length > 0 ? (
@@ -303,7 +304,7 @@ function JobReviewQueueTab() {
                   </div>
                   <div className="card-body">
                     <div className="detail-grid" style={{ gap: 'var(--space-2)' }}>
-                      <div className="detail-field"><div className="detail-label">Name</div><div className="detail-value">{selected.clientInfo?.name || 'Unknown'}</div></div>
+                      <div className="detail-field"><div className="detail-label">Name</div><div className="detail-value">{selected.clientName || selected.clientInfo?.name || 'Unknown'}</div></div>
                       <div className="detail-field"><div className="detail-label">Email</div><div className="detail-value">{selected.clientInfo?.email || 'N/A'}</div></div>
                       <div className="detail-field"><div className="detail-label">Phone</div><div className="detail-value">{selected.clientInfo?.phone || 'N/A'}</div></div>
                       <div className="detail-field"><div className="detail-label">Location</div><div className="detail-value">{selected.clientInfo?.location || 'N/A'}</div></div>
@@ -313,14 +314,14 @@ function JobReviewQueueTab() {
                 <div className="card">
                   <div className="card-header">
                     <h3><Briefcase size={14} /> Talent/Contractor</h3>
-                    {selected.talent?.talentId && <button className="btn btn-ghost btn-sm" onClick={() => navigate(`/users/${selected.talent.talentId}`)}><ExternalLink size={13} /> Profile</button>}
+                    {selected.talent?.userId && <button className="btn btn-ghost btn-sm" onClick={() => navigate(`/users/${selected.talent.userId}`)}><ExternalLink size={13} /> Profile</button>}
                   </div>
                   <div className="card-body">
                     {selected.talent ? (
                       <div className="detail-grid" style={{ gap: 'var(--space-2)' }}>
-                        <div className="detail-field"><div className="detail-label">Name</div><div className="detail-value">{selected.talent.talentInfo?.name || 'Unknown'}</div></div>
+                        <div className="detail-field"><div className="detail-label">Name</div><div className="detail-value">{selected.talentName || 'Unknown'}</div></div>
                         <div className="detail-field"><div className="detail-label">Email</div><div className="detail-value">{selected.talent.talentInfo?.email || 'N/A'}</div></div>
-                        <div className="detail-field"><div className="detail-label">Bid Amount</div><div className="detail-value">{formatCurrency(selected.talent.amount)}</div></div>
+                        <div className="detail-field"><div className="detail-label">Agreed Price</div><div className="detail-value">{formatCurrency(selected.talent.agreedPrice)}</div></div>
                       </div>
                     ) : (
                       <div className="empty-state" style={{ padding: '1rem' }}><div className="empty-state-text">No talent assigned</div></div>
@@ -346,7 +347,7 @@ function JobReviewQueueTab() {
               {action.action === 'approve' ? (
                 <div style={{ padding: '0.75rem', background: 'var(--color-success-subtle, #dcfce7)', borderRadius: 'var(--radius-md)', marginBottom: '1rem', border: '1px solid var(--color-success)', color: 'var(--color-success)', fontSize: 13, lineHeight: 1.5 }}>
                   <CheckCircle size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
-                  <strong>Approve this job?</strong><br />Payment of {formatCurrency(action.job.budget)} will be released to {action.job.talent?.talentInfo?.name || 'the talent'} and the job will be marked as finished.
+                  <strong>Approve this job?</strong><br />Payment of {formatCurrency(action.job.budget)} will be released to {action.job.talentName || 'the talent'} and the job will be marked as finished.
                 </div>
               ) : (
                 <div style={{ padding: '0.75rem', background: 'var(--color-error-subtle, #fee2e2)', borderRadius: 'var(--radius-md)', marginBottom: '1rem', border: '1px solid var(--color-error)', color: 'var(--color-error)', fontSize: 13, lineHeight: 1.5 }}>

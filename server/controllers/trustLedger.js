@@ -1,4 +1,5 @@
 const supabase = require('../db/supabase');
+const { getFullName } = require('../utilities/helpers');
 
 async function getSummary(req, res) {
   const [depositsRes, payoutsRes, refundsRes, feesRes, heldRes, pendingRes, countRes] = await Promise.all([
@@ -63,8 +64,8 @@ async function listEntries(req, res) {
 
   let userMap = {};
   if (userIds.size > 0) {
-    const { data: users } = await supabase.from('profiles').select('id, name').in('id', [...userIds]);
-    if (users) users.forEach(u => { userMap[u.id] = u.name; });
+    const { data: users } = await supabase.from('users_table').select('id, first_name, last_name').in('id', [...userIds]);
+    if (users) users.forEach(u => { userMap[u.id] = getFullName(u); });
   }
 
   const enriched = (data || []).map(e => ({

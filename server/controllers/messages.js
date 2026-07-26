@@ -1,4 +1,5 @@
 const supabase = require('../db/supabase');
+const { getFullName } = require('../utilities/helpers');
 
 /**
  * Enrich conversation participants with user names and camelCase keys.
@@ -8,11 +9,11 @@ async function enrichParticipants(participantRows) {
   if (!participantRows || participantRows.length === 0) return [];
   const userIds = participantRows.map(p => p.user_id);
   const { data: users } = await supabase
-    .from('profiles')
-    .select('id, name')
+    .from('users_table')
+    .select('id, first_name, last_name')
     .in('id', userIds);
   const nameMap = {};
-  if (users) users.forEach(u => { nameMap[u.id] = u.name; });
+  if (users) users.forEach(u => { nameMap[u.id] = getFullName(u); });
   return participantRows.map(p => ({
     userId: p.user_id,
     name: nameMap[p.user_id] || null,
@@ -62,11 +63,11 @@ async function listConversations(req, res) {
   // Collect all unique user IDs for a single batch name lookup
   const allUserIds = [...new Set((allParticipants || []).map(p => p.user_id))];
   const { data: users } = await supabase
-    .from('profiles')
-    .select('id, name')
+    .from('users_table')
+    .select('id, first_name, last_name')
     .in('id', allUserIds);
   const nameMap = {};
-  if (users) users.forEach(u => { nameMap[u.id] = u.name; });
+  if (users) users.forEach(u => { nameMap[u.id] = getFullName(u); });
 
   // Enrich each conversation with participant info
   const enriched = (data || []).map((conv) => {

@@ -1,6 +1,7 @@
 const supabase = require('../db/supabase');
 const config = require('../config');
 const { createClient } = require('@supabase/supabase-js');
+const { toCamelCase, getFullName } = require('../utilities/helpers');
 
 async function login(req, res) {
   const { email, password } = req.body;
@@ -10,15 +11,15 @@ async function login(req, res) {
   if (error) return res.status(401).json({ error: 'Invalid email or password' });
 
   const { data: profile } = await supabase
-    .from('profiles')
-    .select('id, name, email, role, status, avatar_url, phone, location, flags, galaw_points, display_id, suspended_until, suspension_reason, escalated_to_deletion, created_at')
+    .from('users_table')
+    .select('id, first_name, last_name, email, role, status, profile_image_url, phone, complete_address, flags, created_at')
     .eq('id', data.user.id)
     .single();
 
   res.json({
     data: {
       token: data.session.access_token,
-      user: profile || { id: data.user.id, email: data.user.email, name: data.user.email, role: 'client' },
+      user: profile ? { ...profile, name: getFullName(profile) } : { id: data.user.id, email: data.user.email, name: data.user.email, role: 'client' },
     },
   });
 }

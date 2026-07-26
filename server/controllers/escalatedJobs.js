@@ -1,99 +1,61 @@
 const supabase = require('../db/supabase');
-const { toCamelCase } = require('../utilities/helpers');
+const { toCamelCase, getFullName } = require('../utilities/helpers');
 const { createAuditLog } = require('../middleware/auditLogger');
 
-/**
- * GET /api/jobs/escalated
- * Returns all jobs with status = 'escalated', including:
- * - Job details
- * - Talent/contractor info (from accepted proposal)
- * - Client info
- * - Submitted proof files
- * - Timestamps
- */
 async function listEscalatedJobs(req, res) {
   const { page = 1, limit = 20 } = req.query;
   const offset = (Math.max(1, +page) - 1) * +limit;
 
-  // Fetch escalated jobs
-  const { data: jobs, error, count } = await supabase
-    .from('jobs')
+  const { data: posts, error, count } = await supabase
+    .from('job_posts')
     .select('*', { count: 'exact' })
-    .eq('status', 'escalated')
+    .eq('job_status', 'escalated')
     .order('updated_at', { ascending: false })
     .range(offset, offset + +limit - 1);
 
   if (error) return res.status(500).json({ error: error.message });
 
-  if (!jobs || jobs.length === 0) {
+  if (!posts || posts.length === 0) {
     return res.json({ data: [], pagination: { total: 0, page: +page, limit: +limit, totalPages: 0 } });
   }
 
-  // Collect IDs for enrichment
-  const clientIds = [...new Set(jobs.map((j) => j.client_id))];
-  const jobIds = jobs.map((j) => j.id);
+  const clientIds = [...new Set(posts.map(j => j.client_id))];
+  const postIds = posts.map(j => j.job_post_id);
 
-  // Fetch all accepted proposals for these jobs (the talent who was hired)
-  const { data: proposals } = await supabase
-    .from('proposals')
+  const { data: matches } = await supabase
+    .from('job_matches')
     .select('*')
-    .in('job_id', jobIds)
+    .in('job_post_id', postIds)
     .in('status', ['accepted']);
 
-  const talentIds = [...new Set((proposals || []).map((p) => p.talent_id))];
+  const userIds = [...new Set([...clientIds, ...(matches || []).map(m => m.user_id)])];
+  const { data: users } = await supabase
+    .from('users_table')
+    .select('id, first_name, last_name, email, phone, complete_address, role')
+    .in('id', userIds);
 
-  // Fetch client and talent profiles in parallel
-  const profileIds = [...new Set([...clientIds, ...talentIds])];
-  const { data: profiles } = await supabase
-    .from('profiles')
-    .select('id, name, email, phone, location, rating, role')
-    .in('id', profileIds);
-
-  const profileMap = {};
-  (profiles || []).forEach((p) => {
-    profileMap[p.id] = { name: p.name, email: p.email, phone: p.phone, location: p.location, rating: p.rating, role: p.role };
+  const userMap = {};
+  (users || []).forEach(u => {
+    userMap[u.id] = { name: getFullName(u), email: u.email, phone: u.phone, location: u.complete_address, role: u.role };
   });
 
-  // Map proposals by job_id
-  const proposalByJob = {};
-  (proposals || []).forEach((p) => {
-    if (!proposalByJob[p.job_id]) {
-      proposalByJob[p.job_id] = [];
-    }
-    proposalByJob[p.job_id].push({
-      ...toCamelCase(p),
-      talentInfo: profileMap[p.talent_id] || { name: p.talent_id },
-    });
+  const matchByPost = {};
+  (matches || []).forEach(m => {
+    if (!matchByPost[m.job_post_id]) matchByPost[m.job_post_id] = [];
+    matchByPost[m.job_post_id].push(toCamelCase(m));
   });
 
-  // Build response
-  const enriched = jobs.map((job) => {
-    const clientInfo = profileMap[job.client_id] || { name: job.client_id };
-    const jobProposals = proposalByJob[job.id] || [];
-    const acceptedProposal = jobProposals[0] || null;
-
-    // Parse proof_of_completion — could be a JSON array or a single string
-    let proofFiles = [];
-    if (acceptedProposal?.proofOfCompletion) {
-      try {
-        const parsed = JSON.parse(acceptedProposal.proofOfCompletion);
-        proofFiles = Array.isArray(parsed) ? parsed : [parsed];
-      } catch {
-        proofFiles = [{ type: 'document', url: acceptedProposal.proofOfCompletion, label: 'Proof of Completion' }];
-      }
-    }
-
+  const enriched = posts.map(post => {
+    const clientInfo = userMap[post.client_id] || { name: post.client_id };
+    const postMatches = matchByPost[post.job_post_id] || [];
+    const accepted = postMatches[0] || null;
     return {
-      ...toCamelCase(job),
+      ...toCamelCase(post),
       clientInfo,
-      talent: acceptedProposal
-        ? {
-            ...acceptedProposal,
-            talentInfo: profileMap[acceptedProposal.talentId] || { name: acceptedProposal.talentId },
-            proofFiles,
-          }
-        : null,
-      proposals: jobProposals,
+      clientName: clientInfo.name,
+      talentName: accepted ? (userMap[accepted.userId]?.name || accepted.userId) : null,
+      talent: accepted ? { ...accepted, talentInfo: userMap[accepted.userId] || { name: accepted.userId } } : null,
+      matches: postMatches,
     };
   });
 
@@ -103,12 +65,6 @@ async function listEscalatedJobs(req, res) {
   });
 }
 
-/**
- * POST /api/jobs/:id/resolve
- * Resolve an escalated job with action 'approve' or 'reject'.
- * - 'approve': releases payment to talent, marks job as finished
- * - 'reject': flags job for investigation, changes status to 'flagged'
- */
 async function resolveEscalatedJob(req, res) {
   const { id } = req.params;
   const { action, adminNote } = req.body;
@@ -120,59 +76,53 @@ async function resolveEscalatedJob(req, res) {
     return res.status(400).json({ error: 'Admin note is required' });
   }
 
-  // Fetch the escalated job
-  const { data: job, error: jobErr } = await supabase
-    .from('jobs')
+  const { data: post, error: postErr } = await supabase
+    .from('job_posts')
     .select('*')
-    .eq('id', id)
-    .eq('status', 'escalated')
+    .eq('job_post_id', id)
+    .eq('job_status', 'escalated')
     .single();
 
-  if (jobErr || !job) {
-    return res.status(404).json({ error: 'Escalated job not found' });
+  if (postErr || !post) {
+    return res.status(404).json({ error: 'Escalated job post not found' });
   }
 
-  // Fetch accepted proposal to identify the talent
-  const { data: acceptedProposal } = await supabase
-    .from('proposals')
+  const { data: acceptedMatch } = await supabase
+    .from('job_matches')
     .select('*')
-    .eq('job_id', id)
+    .eq('job_post_id', id)
     .eq('status', 'accepted')
     .maybeSingle();
 
-  // Enrich with profile names for audit
   const { data: clientProfile } = await supabase
-    .from('profiles')
-    .select('name, email')
-    .eq('id', job.client_id)
+    .from('users_table')
+    .select('first_name, last_name, email')
+    .eq('id', post.client_id)
     .single();
 
   let talentProfile = null;
-  if (acceptedProposal) {
+  if (acceptedMatch) {
     const { data: tp } = await supabase
-      .from('profiles')
-      .select('name, email')
-      .eq('id', acceptedProposal.talent_id)
+      .from('users_table')
+      .select('first_name, last_name, email')
+      .eq('id', acceptedMatch.user_id)
       .single();
     talentProfile = tp;
   }
 
   if (action === 'approve') {
-    // --- APPROVE: Release payment and mark job as finished ---
-
-    // Create a transaction record for the payment release
     const { data: transaction, error: txnErr } = await supabase
       .from('transactions')
       .insert({
         type: 'job_payment',
-        amount: job.budget || 0,
+        amount: acceptedMatch?.agreed_price || 0,
         status: 'completed',
         payment_method: 'wallet',
-        user_id: acceptedProposal?.talent_id || job.client_id,
-        related_id: job.id,
-        related_type: 'job',
-        description: `Payment released for job "${job.title}" — escalated resolution approved by admin ${req.user.name}`,
-        net_amount: job.budget || 0,
+        user_id: acceptedMatch?.user_id || post.client_id,
+        related_id: post.job_post_id,
+        related_type: 'job_post',
+        description: `Payment released for job "${post.job_title}" — escalated resolution approved by admin ${req.user.name}`,
+        net_amount: acceptedMatch?.agreed_price || 0,
       })
       .select()
       .single();
@@ -181,91 +131,75 @@ async function resolveEscalatedJob(req, res) {
       return res.status(500).json({ error: 'Failed to process payment: ' + txnErr.message });
     }
 
-    // Update job status to finished
-    const { data: updatedJob, error: updateErr } = await supabase
-      .from('jobs')
-      .update({
-        status: 'finished',
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', id)
+    const { data: updatedPost, error: updateErr } = await supabase
+      .from('job_posts')
+      .update({ job_status: 'finished', updated_at: new Date().toISOString() })
+      .eq('job_post_id', id)
       .select()
       .single();
 
-    if (updateErr) {
-      return res.status(500).json({ error: updateErr.message });
+    if (updateErr) return res.status(500).json({ error: updateErr.message });
+
+    if (acceptedMatch) {
+      await supabase.from('job_matches').update({ status: 'verified', updated_at: new Date().toISOString() }).eq('job_match_id', acceptedMatch.job_match_id);
     }
 
-    // Update proposal completion_status to 'verified'
-    if (acceptedProposal) {
-      await supabase
-        .from('proposals')
-        .update({ completion_status: 'verified' })
-        .eq('id', acceptedProposal.id);
-    }
-
-    // Log the audit action
     await createAuditLog({
       agentId: req.user.id,
       agentName: req.user.name,
       action: 'approve_payment',
       module: 'escalated-jobs',
       targetId: id,
-      targetType: 'job',
-      description: `Approved payment release for escalated job "${job.title}". Note: ${adminNote.trim()}`,
+      targetType: 'job_post',
+      description: `Approved payment release for escalated job "${post.job_title}". Note: ${adminNote.trim()}`,
       ipAddress: req.ip,
       userAgent: req.headers?.['user-agent'],
     });
 
     res.json({
-      data: toCamelCase(updatedJob),
-      message: `Payment approved for job "${job.title}". Funds released to ${talentProfile?.name || 'talent'}.`,
+      data: toCamelCase(updatedPost),
+      message: `Payment approved for job "${post.job_title}". Funds released to ${talentProfile?.name || 'talent'}.`,
     });
-
   } else {
-    // --- REJECT: Flag for investigation ---
-
-    // Update job status to flagged
-    const { data: updatedJob, error: updateErr } = await supabase
-      .from('jobs')
-      .update({
-        status: 'flagged',
-        flags: (job.flags || 0) + 1,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', id)
+    const { data: updatedPost, error: updateErr } = await supabase
+      .from('job_posts')
+      .update({ job_status: 'flagged', updated_at: new Date().toISOString() })
+      .eq('job_post_id', id)
       .select()
       .single();
 
-    if (updateErr) {
-      return res.status(500).json({ error: updateErr.message });
-    }
+    if (updateErr) return res.status(500).json({ error: updateErr.message });
 
-    // Log the audit action
+    await supabase.from('entity_flags').insert({
+      entity_type: 'job_post',
+      entity_id: id,
+      flagged_by: req.user.id,
+      reason: `Escalated job rejected: ${adminNote.trim()}`,
+    });
+
     await createAuditLog({
       agentId: req.user.id,
       agentName: req.user.name,
       action: 'reject_investigation',
       module: 'escalated-jobs',
       targetId: id,
-      targetType: 'job',
-      description: `Rejected escalated job "${job.title}" — flagged for investigation. Note: ${adminNote.trim()}`,
+      targetType: 'job_post',
+      description: `Rejected escalated job "${post.job_title}" — flagged for investigation. Note: ${adminNote.trim()}`,
       ipAddress: req.ip,
       userAgent: req.headers?.['user-agent'],
     });
 
-    // Create a notification entry for the rejection
     await supabase.from('notifications').insert({
       type: 'moderation_decision',
       title: 'Escalated Job Rejected',
-      description: `Job "${job.title}" has been flagged for investigation. Admin note: ${adminNote.trim()}`,
+      description: `Job "${post.job_title}" has been flagged for investigation. Admin note: ${adminNote.trim()}`,
       link: `/jobs/${id}`,
       actor_name: req.user.name,
     });
 
     res.json({
-      data: toCamelCase(updatedJob),
-      message: `Job "${job.title}" has been flagged for investigation. Both parties will be notified.`,
+      data: toCamelCase(updatedPost),
+      message: `Job "${post.job_title}" has been flagged for investigation. Both parties will be notified.`,
     });
   }
 }

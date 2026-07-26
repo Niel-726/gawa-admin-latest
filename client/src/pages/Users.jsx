@@ -43,7 +43,7 @@ export default function Users() {
     let data = [...users];
     if (search) {
       const q = search.toLowerCase();
-      data = data.filter((u) => u.name?.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q) || u.location?.toLowerCase().includes(q));
+      data = data.filter((u) => (u.name || u.fullName)?.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q) || (u.location || u.completeAddress)?.toLowerCase().includes(q));
     }
     if (filters.role) data = data.filter((u) => u.role === filters.role);
     if (filters.status) data = data.filter((u) => u.status === filters.status);
@@ -53,19 +53,18 @@ export default function Users() {
   const columns = [
     { key: 'name', label: 'User', render: (row) => (
       <div className="flex items-center gap-2">
-        <div className="user-avatar-sm">{getInitials(row.name)}</div>
+        <div className="user-avatar-sm">{getInitials(row.name || row.fullName)}</div>
         <div>
-          <div className="cell-link">{row.name}</div>
+          <div className="cell-link">{row.name || row.fullName}</div>
           <div className="text-xs text-muted">{row.email}</div>
         </div>
       </div>
     )},
-    { key: 'displayId', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.displayId || formatEntityId(row.id, 'USR-')}</span> },
+    { key: 'id', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{formatEntityId(row.id, 'USR-')}</span> },
     { key: 'role', label: 'Role', render: (row) => <StatusBadge status={row.role} /> },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
     { key: 'location', label: 'Location' },
     { key: 'joinedAt', label: 'Joined', render: (row) => formatDate(row.joinedAt) },
-    { key: 'rating', label: 'Rating', render: (row) => row.rating > 0 ? row.rating.toFixed(1) : '-' },
   ];
 
   return (
@@ -88,7 +87,7 @@ export default function Users() {
           <DataTable
             columns={columns}
             data={filtered}
-            onRowClick={(row) => navigate(`/users/${row.id}`)}
+            onRowClick={(row) => { if (row.id) navigate(`/users/${row.id}`); }}
             pageSize={10}
             emptyMessage={loading ? 'Loading users...' : 'No users found matching your criteria.'}
           />

@@ -12,7 +12,7 @@ router.get('/:id', authenticate, ctrl.getJobById);
 router.post('/:id/flag', authenticate, authorize(ROLES.ADMIN, ROLES.CUSTOMER_SUPPORT), ctrl.flagJob);
 router.post('/:id/remove', authenticate, authorize(ROLES.ADMIN), ctrl.removeJob);
 router.post('/:id/resolve', authenticate, authorize(ROLES.ADMIN), escalatedCtrl.resolveEscalatedJob);
-router.post('/:id/check-in', authenticate, authorize(ROLES.ADMIN, ROLES.CUSTOMER_SUPPORT), checkInCtrl.checkIn);
-router.get('/:id/check-in-status', authenticate, authorize(ROLES.ADMIN, ROLES.CUSTOMER_SUPPORT), checkInCtrl.getCheckInStatus);
+router.post('/check-in/:matchId', authenticate, authorize(ROLES.ADMIN, ROLES.CUSTOMER_SUPPORT), checkInCtrl.checkIn);
+router.get('/check-in-status/:id', authenticate, authorize(ROLES.ADMIN, ROLES.CUSTOMER_SUPPORT), checkInCtrl.getCheckInStatus);
 
 module.exports = router;

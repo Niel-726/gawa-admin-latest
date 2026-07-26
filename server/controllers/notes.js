@@ -1,4 +1,5 @@
 const supabase = require('../db/supabase');
+const { getFullName } = require('../utilities/helpers');
 
 async function listNotes(req, res) {
   const { userId } = req.params;
@@ -15,12 +16,12 @@ async function listNotes(req, res) {
   if (data && data.length > 0) {
     const authorIds = [...new Set(data.map(n => n.author_id))];
     const { data: authors } = await supabase
-      .from('profiles')
-      .select('id, name')
+      .from('users_table')
+      .select('id, first_name, last_name')
       .in('id', authorIds);
 
     const nameMap = {};
-    if (authors) authors.forEach(a => { nameMap[a.id] = a.name; });
+    if (authors) authors.forEach(a => { nameMap[a.id] = getFullName(a); });
 
     const enriched = data.map(n => ({
       id: n.id,

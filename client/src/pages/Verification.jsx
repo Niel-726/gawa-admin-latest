@@ -51,9 +51,9 @@ export default function Verification() {
   const columns = [
     { key: 'userName', label: 'User', render: (row) => <span className="font-medium">{row.userName}</span> },
     { key: 'userRole', label: 'Role', render: (row) => <StatusBadge status={row.userRole} /> },
-    { key: 'type', label: 'ID Type', render: (row) => capitalizeWords(row.type) },
+    { key: 'governmentIdType', label: 'ID Type', render: (row) => capitalizeWords(row.governmentIdType || row.type) },
     { key: 'submittedAt', label: 'Submitted', render: (row) => formatDateTime(row.submittedAt) },
-    { key: 'reviewedAt', label: 'Reviewed', render: (row) => row.reviewedAt ? formatDateTime(row.reviewedAt) : '-' },
+    { key: 'reviewedAt', label: 'Reviewed', render: (row) => '-' },
     { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
   ];
 
@@ -120,16 +120,25 @@ export default function Verification() {
             </div>
             <div className="detail-panel-section">
               <h4>Documents</h4>
-              <EvidenceGallery items={selected.documents?.map((d) => {
-                const obj = typeof d === 'string' ? safeJsonParse(d) : d;
-                if (!obj) return null;
-                return { url: obj.url || obj.fullPath, label: obj.name || d, type: obj.type };
-              }).filter(Boolean) || []} />
+              {selected.frontImageUrl && <EvidenceGallery items={[
+                { url: selected.frontImageUrl, label: 'Front of ID', type: 'image' },
+                ...(selected.backImageUrl ? [{ url: selected.backImageUrl, label: 'Back of ID', type: 'image' }] : []),
+                ...(selected.selfieImageUrl ? [{ url: selected.selfieImageUrl, label: 'Selfie', type: 'image' }] : []),
+              ]} />}
+              {!selected.frontImageUrl && !selected.backImageUrl && !selected.selfieImageUrl && (
+                <div className="text-sm text-muted">No documents available</div>
+              )}
             </div>
-            {selected.remarks && (
+            <div className="detail-panel-section">
+              <h4>Identity Information</h4>
+              <div className="detail-field"><div className="detail-label">Full Name</div><div className="detail-value">{selected.firstName} {selected.lastName}</div></div>
+              {selected.email && <div className="detail-field"><div className="detail-label">Email</div><div className="detail-value">{selected.email}</div></div>}
+              {selected.phone && <div className="detail-field"><div className="detail-label">Phone</div><div className="detail-value">{selected.phone}</div></div>}
+            </div>
+            {selected.rejectionReason && (
               <div className="detail-panel-section">
-                <h4>Reviewer Remarks</h4>
-                <p className="text-sm">{selected.remarks}</p>
+                <h4>Rejection Reason</h4>
+                <p className="text-sm">{selected.rejectionReason}</p>
               </div>
             )}
             <div className="detail-panel-section">

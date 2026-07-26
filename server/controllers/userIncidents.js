@@ -1,5 +1,5 @@
 const supabase = require('../db/supabase');
-const { toCamelCase } = require('../utilities/helpers');
+const { toCamelCase, getFullName } = require('../utilities/helpers');
 
 async function listUserIncidents(req, res) {
   const { page = 1, limit = 20, status, type, severity } = req.query;
@@ -25,11 +25,11 @@ async function listUserIncidents(req, res) {
   let userMap = {};
   if (assigneeIds.size > 0) {
     const { data: users } = await supabase
-      .from('profiles')
-      .select('id, name')
+      .from('users_table')
+      .select('id, first_name, last_name')
       .in('id', [...assigneeIds]);
     if (users) {
-      users.forEach((u) => { userMap[u.id] = u.name; });
+      users.forEach((u) => { userMap[u.id] = getFullName(u); });
     }
   }
 

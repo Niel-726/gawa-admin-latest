@@ -1,4 +1,5 @@
 require('express-async-errors');
+const path = require('path');
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
@@ -47,9 +48,21 @@ app.use(auditMiddleware);
 // API routes
 app.use('/api', routes);
 
-// 404 handler
+// In production, serve the built client app
+if (config.nodeEnv === 'production') {
+  app.use(express.static(path.join(__dirname, '../client/dist')));
+  app.get('*', (req, res) => {
+    if (!req.path.startsWith('/api')) {
+      res.sendFile(path.join(__dirname, '../client/dist/index.html'));
+    }
+  });
+}
+
+// 404 handler (only for API routes in production)
 app.use((req, res) => {
-  res.status(404).json({ error: 'Route not found' });
+  if (req.path.startsWith('/api')) {
+    res.status(404).json({ error: 'Route not found' });
+  }
 });
 
 // Global error handler
@@ -64,43 +77,41 @@ const REVIEW_DAYS = 3;
 async function autoProcessExpiredReviews() {
   try {
     const now = new Date().toISOString();
+    const cutoff = new Date(Date.now() - REVIEW_DAYS * 24 * 60 * 60 * 1000).toISOString();
     const { data: expired } = await supabase
-      .from('proposals')
-      .select('*, jobs(*)')
-      .eq('completion_status', 'completed')
-      .is('client_response', null)
-      .lt('review_deadline', now);
+      .from('job_matches')
+      .select('*, job_posts(*)')
+      .eq('status', 'completed')
+      .is('confirmed_at', null)
+      .lt('completed_at', cutoff);
 
     if (!expired || expired.length === 0) return;
 
-    for (const proposal of expired) {
+    for (const match of expired) {
       try {
-        const job = proposal.jobs;
+        const post = match.job_posts;
         const { error: txnErr } = await supabase
           .from('transactions')
           .insert({
             type: 'job_payment',
-            amount: proposal.amount || job.budget || 0,
+            amount: match.agreed_price || 0,
             status: 'completed',
             payment_method: 'wallet',
-            user_id: proposal.talent_id,
-            related_id: job.id,
-            related_type: 'job',
-            description: `Auto-payment for job "${job.title}" — client did not respond within ${REVIEW_DAYS}-day window`,
-            net_amount: proposal.amount || job.budget || 0,
+            user_id: match.user_id,
+            related_id: post.job_post_id,
+            related_type: 'job_post',
+            description: `Auto-payment for job "${post.job_title}" — client did not respond within ${REVIEW_DAYS}-day window`,
+            net_amount: match.agreed_price || 0,
           });
         if (txnErr) { console.error('[Auto-complete] Payment error:', txnErr.message); continue; }
 
-        await supabase.from('jobs').update({ status: 'finished', updated_at: now }).eq('id', job.id);
-        await supabase.from('proposals').update({
-          completion_status: 'verified',
-          client_response: 'confirmed',
-          client_responded_at: now,
-        }).eq('id', proposal.id);
+        await supabase.from('job_posts').update({ job_status: 'finished', updated_at: now }).eq('job_post_id', post.job_post_id);
+        await supabase.from('job_matches').update({ status: 'verified', confirmed_at: now, updated_at: now }).eq('job_match_id', match.job_match_id);
+        await supabase.from('job_completion').update({ confirmed_at: now, updated_at: now }).eq('job_match_id', match.job_match_id).is('confirmed_at', null);
 
-        console.log(`[Auto-complete] Job "${job.title}" auto-completed — payment released.`);
+        console.log(`[Auto-complete] Job "${post.job_title}" auto-completed — payment released.`);
       } catch (err) {
-        console.error(`[Auto-complete] Failed for proposal ${proposal.id}:`, err.message);
+        console.error(`[Auto-complete] Failed for match ${match.job_match_id}:`, err.message);
       }
     }
   } catch (err) {

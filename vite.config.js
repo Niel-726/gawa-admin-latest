@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
 export default defineConfig({
+  root: 'client',
   plugins: [react()],
   server: {
     port: 3000,
@@ -14,11 +15,11 @@ export default defineConfig({
     },
   },
   build: {
+    outDir: '../dist',
     rollupOptions: {
       output: {
         manualChunks(id) {
           if (id.includes('node_modules')) {
-            // Split major vendor deps into separate chunks
             if (id.includes('react-dom') || id.includes('react/') || id.includes('react-router')) {
               return 'vendor-react';
             }
@@ -28,7 +29,6 @@ export default defineConfig({
             if (id.includes('lucide-react')) {
               return 'vendor-icons';
             }
-            // Everything else from node_modules
             return 'vendor';
           }
         },

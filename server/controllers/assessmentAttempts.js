@@ -1,5 +1,5 @@
 const supabase = require('../db/supabase');
-const { toCamelCase } = require('../utilities/helpers');
+const { toCamelCase, getFullName } = require('../utilities/helpers');
 const { createAuditLog } = require('../middleware/auditLogger');
 
 /**
@@ -300,14 +300,16 @@ async function grantRetakeOverride(req, res) {
 
   // Verify user and assessment exist
   const { data: user } = await supabase
-    .from('profiles')
-    .select('id, name')
+    .from('users_table')
+    .select('id, first_name, last_name')
     .eq('id', userId)
     .single();
 
   if (!user) {
     return res.status(404).json({ error: 'User not found' });
   }
+
+  const userFullName = getFullName(user);
 
   const { data: assessment } = await supabase
     .from('assessments')
@@ -348,14 +350,14 @@ async function grantRetakeOverride(req, res) {
     module: 'assessment-attempts',
     targetId: userId,
     targetType: 'user',
-    description: `Granted retake exception for assessment ${assessmentId} to user ${user.name}. Reason: ${reason.trim()}`,
+    description: `Granted retake exception for assessment ${assessmentId} to user ${userFullName}. Reason: ${reason.trim()}`,
     ipAddress: req.ip,
     userAgent: req.headers?.['user-agent'],
   });
 
   res.status(201).json({
     data: toCamelCase(override),
-    message: `Retake exception granted for ${user.name} until end of today (PHT).`,
+    message: `Retake exception granted for ${userFullName} until end of today (PHT).`,
   });
 }
 
@@ -383,11 +385,11 @@ async function getActiveOverrides(req, res) {
   let adminMap = {};
   if (adminIds.length > 0) {
     const { data: admins } = await supabase
-      .from('profiles')
-      .select('id, name')
+      .from('users_table')
+      .select('id, first_name, last_name')
       .in('id', adminIds);
     if (admins) {
-      admins.forEach(a => { adminMap[a.id] = a.name; });
+      admins.forEach(a => { adminMap[a.id] = getFullName(a); });
     }
   }
 

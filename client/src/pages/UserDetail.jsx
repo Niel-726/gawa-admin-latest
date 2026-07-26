@@ -20,7 +20,7 @@ import Tabs from '../components/common/Tabs';
 import NotesPanel from '../components/common/NotesPanel';
 import ConfirmModal from '../components/common/ConfirmModal';
 import DataTable from '../components/common/DataTable';
-import { Mail, Phone, Star, PhilippinePeso, Ban, RotateCcw, Flag, MapPin, ClipboardCheck, RefreshCw, Award, XCircle, Gavel } from 'lucide-react';
+import { Mail, Phone, Ban, RotateCcw, Flag, MapPin, ClipboardCheck, RefreshCw, Award, XCircle, Gavel } from 'lucide-react';
 
 export default function UserDetail() {
   const { id } = useParams();
@@ -29,24 +29,53 @@ export default function UserDetail() {
   const { can } = usePermissions(currentUser?.role);
   const { addNotification } = useNotifications();
 
-  const { data: user, loading, refetch } = useApiData(() => getUserById(id), [id], {
+  // Guard against missing or invalid IDs
+  if (!id || id === 'undefined' || id === 'null') {
+    return (
+      <div>
+        <Header title="User Not Found" />
+        <div className="empty-state">
+          <div className="empty-state-text">User not found</div>
+          <button className="btn btn-outline mt-4" onClick={() => navigate('/users')}>Back to Users</button>
+        </div>
+      </div>
+    );
+  }
+
+  const { data: user, loading, error, refetch } = useApiData(() => getUserById(id), [id], {
     defaultValue: null,
     transform: (r) => r?.data ?? r,
   });
   const [doAddNote] = useMutation(notesApi.add);
-  const { data: userTransactions } = useApiData(() => transactionsApi.list({ userId: id, limit: 50 }), [id], {
+  const { data: userTransactions, loading: transactionsLoading } = useApiData(() => transactionsApi.list({ userId: id, limit: 50 }), [id], {
     defaultValue: [],
     transform: (r) => r?.data ?? r ?? [],
   });
-  const { data: userJobs } = useApiData(() => {
+  const { data: userJobs, loading: jobsLoading } = useApiData(() => {
     if (!user) return Promise.resolve([]);
     if (user.role === 'client') return jobsApi.list({ userId: id, limit: 50 });
     return proposalsApi.listByUser(id);
   }, [id, user?.role], {
     defaultValue: [],
-    transform: (r) => r?.data ?? r ?? [],
+    transform: (r) => {
+      const rows = r?.data ?? r ?? [];
+      return Array.isArray(rows)
+        ? rows.map((row) => ({
+            ...row,
+            jobPostId: row.jobPostId || row.job_post_id || row.id,
+            jobTitle: row.jobTitle || row.job_title || row.title,
+            hiringOption: row.hiringOption || row.hiring_option,
+            jobStatus: row.jobStatus || row.job_status || row.status,
+            createdAt: row.createdAt || row.created_at,
+            agreedPrice: row.agreedPrice || row.agreed_price,
+            matchedAt: row.matchedAt || row.matched_at,
+            status: row.status || row.match_status,
+            jobPost: row.jobPost || row.job_post || null,
+          }))
+        : [];
+    },
   });
-  const { data: userListings } = useApiData(
+  const { data: userListings, loading: listingsLoading } = useApiData(
     () => listingsApi.list({ ownerId: id, limit: 50 }),
     [id],
     {
@@ -54,7 +83,7 @@ export default function UserDetail() {
       transform: (r) => r?.data ?? r ?? [],
     }
   );
-  const { data: userDisputes } = useApiData(() => disputesApi.list({ limit: 50 }).then(r => (r?.data || r || []).filter(d => d.reporterId === id || d.respondentId === id)), [id]);
+  const { data: userDisputes, loading: disputesLoading } = useApiData(() => disputesApi.list({ limit: 50 }).then(r => (r?.data || r || []).filter(d => d.reporterId === id || d.respondentId === id)), [id]);
 
   const [activeTab, setActiveTab] = useState('profile');
   const [showConfirm, setShowConfirm] = useState(null);
@@ -93,11 +122,23 @@ export default function UserDetail() {
     }
   }, [activeTab]);
 
-  if (loading) {
+  if (loading || error) {
     return (
       <div>
-        <Header title="User Detail" />
+        <Header title={error ? "Error Loading User" : "User Detail"} />
         <div className="page-loading"><div className="page-loading__spinner" /></div>
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div>
+        <Header title="Error Loading User" />
+        <div className="empty-state">
+          <div className="empty-state-text">Error loading user: {error}</div>
+          <button className="btn btn-outline mt-4" onClick={() => navigate('/users')}>Back to Users</button>
+        </div>
       </div>
     );
   }
@@ -168,23 +209,23 @@ export default function UserDetail() {
     { label: 'Flag Account', action: 'flag', permission: 'flagUser', show: true },
   ];
 
+  const getJobId = (row) => row.jobPostId || row.job_post_id || row.id || row.jobPost?.jobPostId || row.jobPost?.job_post_id;
+  
   const clientJobColumns = [
-    { key: 'displayId', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.displayId || row.id?.slice(0, 8)}</span> },
-    { key: 'title', label: 'Job', render: (row) => <span className="cell-link" onClick={() => navigate(`/jobs/${row.id}`)}>{row.title}</span> },
-    { key: 'type', label: 'Type' },
-    { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
-    { key: 'budget', label: 'Budget', render: (row) => formatCurrency(row.budget) },
-    { key: 'createdAt', label: 'Created', render: (row) => formatDate(row.createdAt) },
+    { key: 'id', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{getJobId(row)?.slice(0, 8)}</span> },
+    { key: 'jobTitle', label: 'Job', render: (row) => <span className="cell-link" onClick={() => { const jobId = getJobId(row); if (jobId) navigate(`/jobs/${jobId}`); }}>{row.jobTitle || row.job_title || row.title || 'Untitled job'}</span> },
+    { key: 'hiringOption', label: 'Type', render: (row) => <StatusBadge status={row.hiringOption || row.hiring_option} /> },
+    { key: 'jobStatus', label: 'Status', render: (row) => <StatusBadge status={row.jobStatus || row.job_status || row.status} /> },
+    { key: 'createdAt', label: 'Created', render: (row) => formatDate(row.createdAt || row.created_at) },
   ];
 
-  const proposalColumns = [
-    { key: 'jobDisplayId', label: 'Job ID', render: (row) => <span className="text-xs text-muted font-mono">{row.job?.displayId || row.jobId?.slice(0, 8)}</span> },
-    { key: 'jobTitle', label: 'Job Title', render: (row) => <span className="cell-link" onClick={() => navigate(`/jobs/${row.jobId}`)}>{row.job?.title}</span> },
-    { key: 'amount', label: 'Proposed Amount', render: (row) => formatCurrency(row.amount) },
-    { key: 'status', label: 'Proposal Status', render: (row) => <StatusBadge status={row.status} /> },
-    { key: 'jobStatus', label: 'Job Status', render: (row) => <StatusBadge status={row.job?.status || 'unknown'} /> },
-    { key: 'galawPointsUsed', label: 'GP Used', render: (row) => row.galawPointsUsed ?? '-' },
-    { key: 'submittedAt', label: 'Submitted', render: (row) => formatDate(row.submittedAt) },
+  const matchColumns = [
+    { key: 'id', label: 'Job ID', render: (row) => <span className="text-xs text-muted font-mono">{getJobId(row)?.slice(0, 8)}</span> },
+    { key: 'jobTitle', label: 'Job Title', render: (row) => <span className="cell-link" onClick={() => { const jobId = getJobId(row); if (jobId) navigate(`/jobs/${jobId}`); }}>{row.jobPost?.jobTitle || row.jobPost?.job_title || row.jobTitle || row.job_title || row.jobPostId || row.job_post_id || 'Untitled job'}</span> },
+    { key: 'agreedPrice', label: 'Agreed Price', render: (row) => formatCurrency(row.agreedPrice || row.agreed_price) },
+    { key: 'status', label: 'Match Status', render: (row) => <StatusBadge status={row.status || row.match_status} /> },
+    { key: 'connections', label: 'GP Used', render: (row) => row.connections ?? '-' },
+    { key: 'matchedAt', label: 'Matched', render: (row) => formatDate(row.matchedAt || row.matched_at) },
   ];
 
   return (
@@ -197,9 +238,7 @@ export default function UserDetail() {
           <div className="user-detail-meta">
             <span><Mail size={15} /> {user.email}</span>
             <span><Phone size={15} /> {user.phone || 'N/A'}</span>
-            <span><MapPin size={15} /> {user.location || 'N/A'}</span>
-            <span><Star size={15} /> {user.rating || 'N/A'}</span>
-            <span className="text-accent"><PhilippinePeso size={15} /> {user.galawPoints || 0} GP</span>
+            <span><MapPin size={15} /> {user.location || user.completeAddress || 'N/A'}</span>
           </div>
           <div className="flex gap-2 mt-2 flex-wrap">
             <StatusBadge status={user.status} />
@@ -233,13 +272,18 @@ export default function UserDetail() {
           <div className="card">
             <div className="card-body">
               <div className="detail-grid">
-                <div className="detail-field"><div className="detail-label">Full Name</div><div className="detail-value">{user.name}</div></div>
+                <div className="detail-field"><div className="detail-label">Full Name</div><div className="detail-value">{user.name || user.fullName}</div></div>
                 <div className="detail-field"><div className="detail-label">Email</div><div className="detail-value">{user.email}</div></div>
                 <div className="detail-field"><div className="detail-label">Phone</div><div className="detail-value">{user.phone || 'N/A'}</div></div>
-                <div className="detail-field"><div className="detail-label">Location</div><div className="detail-value">{user.location || 'N/A'}</div></div>
+                <div className="detail-field"><div className="detail-label">Birth Date</div><div className="detail-value">{user.birthDate ? formatDate(user.birthDate) : 'N/A'}</div></div>
                 <div className="detail-field"><div className="detail-label">Role</div><div className="detail-value">{capitalizeWords(user.role)}</div></div>
                 <div className="detail-field"><div className="detail-label">Status</div><div className="detail-value"><StatusBadge status={user.status} /></div></div>
-                <div className="detail-field"><div className="detail-label">User ID</div><div className="detail-value"><span className="text-xs font-mono">{user.displayId || user.id?.slice(0, 8) || 'N/A'}</span></div></div>
+                <div className="detail-field"><div className="detail-label">User ID</div><div className="detail-value"><span className="text-xs font-mono">{user.id?.slice(0, 8) || 'N/A'}</span></div></div>
+                <div className="detail-field"><div className="detail-label">Location</div><div className="detail-value">{user.location || user.completeAddress || 'N/A'}</div></div>
+                {user.region && <div className="detail-field"><div className="detail-label">Region</div><div className="detail-value">{user.region}</div></div>}
+                {user.province && <div className="detail-field"><div className="detail-label">Province</div><div className="detail-value">{user.province}</div></div>}
+                {user.municipality && <div className="detail-field"><div className="detail-label">Municipality</div><div className="detail-value">{user.municipality}</div></div>}
+                {user.barangay && <div className="detail-field"><div className="detail-label">Barangay</div><div className="detail-value">{user.barangay}</div></div>}
                 {isSuspended && user.suspendedUntil && (
                   <div className="detail-field">
                     <div className="detail-label">Suspended Until</div>
@@ -255,11 +299,7 @@ export default function UserDetail() {
                     <div className="detail-value">{user.suspensionReason}</div>
                   </div>
                 )}
-                <div className="detail-field"><div className="detail-label">Verified</div><div className="detail-value">{user.verified ? 'Yes' : 'No'}</div></div>
                 <div className="detail-field"><div className="detail-label">Joined</div><div className="detail-value">{formatDate(user.joinedAt)}</div></div>
-                <div className="detail-field"><div className="detail-label">Rating</div><div className="detail-value">{user.rating || 'N/A'} / 5.0</div></div>
-                <div className="detail-field"><div className="detail-label">Total Jobs</div><div className="detail-value">{user.totalJobs ?? '-'}</div></div>
-                <div className="detail-field"><div className="detail-label">Galaw Points</div><div className="detail-value">{user.galawPoints ?? 0}</div></div>
                 <div className="detail-field"><div className="detail-label">Flags</div><div className="detail-value">{user.flags}</div></div>
               </div>
               {user.skills?.length > 0 && (
@@ -278,9 +318,9 @@ export default function UserDetail() {
           <div className="card">
             <div className="card-body p-0">
               {user?.role === 'client' ? (
-                <DataTable columns={clientJobColumns} data={userJobs} emptyMessage="No jobs posted." pageSize={5} />
+                <DataTable columns={clientJobColumns} data={userJobs} loading={jobsLoading} emptyMessage="No jobs posted." pageSize={5} />
               ) : (
-                <DataTable columns={proposalColumns} data={userJobs} emptyMessage="No proposals found." pageSize={5} />
+                <DataTable columns={matchColumns} data={userJobs} loading={jobsLoading} emptyMessage="No matches found." pageSize={5} />
               )}
             </div>
           </div>
@@ -291,14 +331,13 @@ export default function UserDetail() {
             <div className="card-body p-0">
               <DataTable
                 columns={[
-                  { key: 'title', label: 'Listing', render: (row) => <span className="cell-link" onClick={() => navigate(`/listings/${row.id}`)}>{row.title}</span> },
-                  { key: 'displayId', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.displayId || row.id?.slice(0, 8)}</span> },
-                  { key: 'category', label: 'Category' },
-                  { key: 'dailyRate', label: 'Daily Rate', render: (row) => formatCurrency(row.dailyRate) },
+                  { key: 'equipmentName', label: 'Listing', render: (row) => <span className="cell-link" onClick={() => { if (row.listingId) navigate(`/listings/${row.listingId}`); }}>{row.equipmentName}</span> },
+                  { key: 'id', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.listingId?.slice(0, 8)}</span> },
+                  { key: 'dayPricing', label: 'Daily Rate', render: (row) => formatCurrency(row.dayPricing) },
                   { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
-                  { key: 'flags', label: 'Flags', render: (row) => row.flags > 0 ? <StatusBadge status="flagged" label={row.flags} /> : '-' },
                 ]}
                 data={userListings}
+                loading={listingsLoading}
                 emptyMessage="No listings found for this user."
                 pageSize={5}
               />
@@ -318,6 +357,7 @@ export default function UserDetail() {
                   { key: 'createdAt', label: 'Date', render: (row) => formatDate(row.createdAt) },
                 ]}
                 data={userTransactions}
+                loading={transactionsLoading}
                 emptyMessage="No transactions found."
                 pageSize={5}
               />
@@ -339,6 +379,7 @@ export default function UserDetail() {
                   { key: 'createdAt', label: 'Date', render: (row) => formatDate(row.createdAt) },
                 ]}
                 data={userDisputes}
+                loading={disputesLoading}
                 emptyMessage="No disputes found for this user."
                 pageSize={5}
               />

@@ -44,20 +44,20 @@ export default function EscalatedJobs() {
     const q = search.toLowerCase();
     return jobs.filter(
       (j) =>
-        j.title?.toLowerCase().includes(q) ||
+        j.jobTitle?.toLowerCase().includes(q) ||
         j.clientInfo?.name?.toLowerCase().includes(q) ||
-        j.talent?.talentInfo?.name?.toLowerCase().includes(q)
+        j.talentName?.toLowerCase().includes(q)
     );
   }, [search, jobs]);
 
   const columns = [
     {
-      key: 'title',
+      key: 'jobTitle',
       label: 'Job',
       render: (row) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <ShieldAlert size={15} style={{ color: 'var(--color-warning)', flexShrink: 0 }} />
-          <span className="cell-link">{row.title}</span>
+          <span className="cell-link">{row.jobTitle}</span>
         </div>
       ),
     },
@@ -69,12 +69,12 @@ export default function EscalatedJobs() {
     {
       key: 'talentName',
       label: 'Talent/Contractor',
-      render: (row) => row.talent?.talentInfo?.name || 'N/A',
+      render: (row) => row.talentName || 'N/A',
     },
     {
-      key: 'budget',
-      label: 'Budget',
-      render: (row) => formatCurrency(row.budget),
+      key: 'agreedPrice',
+      label: 'Agreed Price',
+      render: (row) => formatCurrency(row.talent?.agreedPrice || 0),
     },
     {
       key: 'updatedAt',
@@ -120,7 +120,7 @@ export default function EscalatedJobs() {
       addNotification(
         'moderation_decision',
         `Escalated Job ${actionModal.action === 'approve' ? 'Approved' : 'Rejected'}`,
-        `${actionModal.job.title} — ${adminNote.trim()}`,
+        `${actionModal.job.jobTitle} — ${adminNote.trim()}`,
         `/jobs/${actionModal.job.id}`
       );
 
@@ -143,7 +143,7 @@ export default function EscalatedJobs() {
       entries.push({
         date: job.createdAt,
         title: 'Job Posted',
-        description: `Job "${job.title}" was created`,
+        description: `Job "${job.jobTitle}" was created`,
         completed: true,
       });
     }
@@ -151,11 +151,11 @@ export default function EscalatedJobs() {
       entries.push({
         date: job.talent.submittedAt,
         title: 'Proposal Accepted',
-        description: `${job.talent.talentInfo?.name} was hired for the job`,
+        description: `${job.talentName} was hired for the job`,
         completed: true,
       });
     }
-    if (job.talent?.completionStatus === 'completed' || job.talent?.proofFiles?.length > 0) {
+    if (job.talent?.completionStatus === 'completed') {
       entries.push({
         date: job.updatedAt,
         title: 'Proof of Completion Submitted',
@@ -176,8 +176,8 @@ export default function EscalatedJobs() {
   };
 
   // Build proof files from the talent's submission
-  const getProofFiles = (job) => {
-    return job.talent?.proofFiles || [];
+  const getProofFiles = () => {
+    return [];
   };
 
   return (
@@ -226,7 +226,7 @@ export default function EscalatedJobs() {
           selectedJob ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <ShieldAlert size={16} style={{ color: 'var(--color-warning)' }} />
-              <span>{selectedJob.title}</span>
+              <span>{selectedJob.jobTitle}</span>
             </div>
           ) : ''
         }
@@ -294,13 +294,13 @@ export default function EscalatedJobs() {
                     <div className="detail-field">
                       <div className="detail-label">Type</div>
                       <div className="detail-value" style={{ textTransform: 'capitalize' }}>
-                        {selectedJob.type?.replace('-', ' ')}
+                        {selectedJob.hiringOption?.replace('-', ' ')}
                       </div>
                     </div>
                     <div className="detail-field">
                       <div className="detail-label">Budget</div>
                       <div className="detail-value">
-                        {formatCurrency(selectedJob.budget)}
+                        {formatCurrency(selectedJob.talent?.agreedPrice || 0)}
                       </div>
                     </div>
                     <div className="detail-field">
@@ -310,7 +310,7 @@ export default function EscalatedJobs() {
                     <div className="detail-field">
                       <div className="detail-label">Talent</div>
                       <div className="detail-value">
-                        {selectedJob.talent?.talentInfo?.name || 'N/A'}
+                        {selectedJob.talentName || 'N/A'}
                       </div>
                     </div>
                     <div className="detail-field">
@@ -330,24 +330,6 @@ export default function EscalatedJobs() {
                       <div className="detail-value">{formatDateTime(selectedJob.updatedAt)}</div>
                     </div>
                   </div>
-
-                  {selectedJob.description && (
-                    <div style={{ marginTop: 'var(--space-3)' }}>
-                      <div className="detail-label" style={{ marginBottom: '0.25rem' }}>
-                        Description
-                      </div>
-                      <p
-                        style={{
-                          fontSize: 13,
-                          lineHeight: 1.6,
-                          color: 'var(--color-text-muted)',
-                          whiteSpace: 'pre-wrap',
-                        }}
-                      >
-                        {selectedJob.description}
-                      </p>
-                    </div>
-                  )}
 
                   {selectedJob.skills?.length > 0 && (
                     <div style={{ marginTop: 'var(--space-3)' }}>
@@ -379,36 +361,34 @@ export default function EscalatedJobs() {
               <div className="card">
                 <div className="card-header">
                   <h3>Proof of Completion</h3>
-                  {selectedJob.talent?.talentInfo?.name && (
+                  {selectedJob.talentName && (
                     <span style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>
-                      Submitted by {selectedJob.talent.talentInfo.name}
+                      Submitted by {selectedJob.talentName}
                     </span>
                   )}
                 </div>
                 <div className="card-body">
-                  {getProofFiles(selectedJob).length > 0 ? (
+                  {getProofFiles().length > 0 ? (
                     <div>
-                      <EvidenceGallery items={getProofFiles(selectedJob)} />
-                      {/* Show raw proof text if it's a document reference */}
-                      {selectedJob.talent?.proofOfCompletion &&
-                        !selectedJob.talent?.proofFiles?.some((f) => f.url) && (
-                          <div
-                            style={{
-                              marginTop: '0.75rem',
-                              padding: '0.75rem',
-                              background: 'var(--color-surface)',
-                              borderRadius: 'var(--radius-md)',
-                              fontSize: 13,
-                              lineHeight: 1.6,
-                              wordBreak: 'break-all',
-                            }}
-                          >
-                            <div className="detail-label" style={{ marginBottom: 4 }}>
-                              Raw submission data
-                            </div>
-                            {selectedJob.talent.proofOfCompletion}
+                      <EvidenceGallery items={getProofFiles()} />
+                      {selectedJob.talent?.proofOfCompletion && (
+                        <div
+                          style={{
+                            marginTop: '0.75rem',
+                            padding: '0.75rem',
+                            background: 'var(--color-surface)',
+                            borderRadius: 'var(--radius-md)',
+                            fontSize: 13,
+                            lineHeight: 1.6,
+                            wordBreak: 'break-all',
+                          }}
+                        >
+                          <div className="detail-label" style={{ marginBottom: 4 }}>
+                            Raw submission data
                           </div>
-                        )}
+                          {selectedJob.talent.proofOfCompletion}
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="empty-state" style={{ padding: '2rem' }}>
@@ -512,38 +492,38 @@ export default function EscalatedJobs() {
                         <div className="detail-field">
                           <div className="detail-label">Name</div>
                           <div className="detail-value">
-                            {selectedJob.talent.talentInfo?.name || 'Unknown'}
+                            {selectedJob.talentName || 'Unknown'}
                           </div>
                         </div>
                         <div className="detail-field">
                           <div className="detail-label">Email</div>
                           <div className="detail-value">
-                            {selectedJob.talent.talentInfo?.email || 'N/A'}
+                            {selectedJob.talent?.email || 'N/A'}
                           </div>
                         </div>
                         <div className="detail-field">
                           <div className="detail-label">Phone</div>
                           <div className="detail-value">
-                            {selectedJob.talent.talentInfo?.phone || 'N/A'}
+                            {selectedJob.talent?.phone || 'N/A'}
                           </div>
                         </div>
                         <div className="detail-field">
                           <div className="detail-label">Location</div>
                           <div className="detail-value">
-                            {selectedJob.talent.talentInfo?.location || 'N/A'}
+                            {selectedJob.talent?.location || 'N/A'}
                           </div>
                         </div>
                         <div className="detail-field">
-                          <div className="detail-label">Bid Amount</div>
+                          <div className="detail-label">Agreed Price</div>
                           <div className="detail-value">
-                            {formatCurrency(selectedJob.talent.amount)}
+                            {formatCurrency(selectedJob.talent?.agreedPrice || 0)}
                           </div>
                         </div>
-                        {selectedJob.talent.talentInfo?.rating > 0 && (
+                        {selectedJob.talent?.rating > 0 && (
                           <div className="detail-field">
                             <div className="detail-label">Rating</div>
                             <div className="detail-value">
-                              {selectedJob.talent.talentInfo.rating}/5
+                              {selectedJob.talent.rating}/5
                             </div>
                           </div>
                         )}
@@ -620,8 +600,8 @@ export default function EscalatedJobs() {
                   <CheckCircle size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
                   <strong>Approve this job?</strong>
                   <br />
-                  Payment of {formatCurrency(actionModal.job.budget)} will be released to{' '}
-                  {actionModal.job.talent?.talentInfo?.name || 'the talent'} and the job will be
+                  Payment of {formatCurrency(actionModal.job.talent?.agreedPrice || 0)} will be released to{' '}
+                  {actionModal.job.talentName || 'the talent'} and the job will be
                   marked as finished.
                 </div>
               ) : (

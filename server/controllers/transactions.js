@@ -1,5 +1,5 @@
 const supabase = require('../db/supabase');
-const { toCamelCase } = require('../utilities/helpers');
+const { toCamelCase, getFullName } = require('../utilities/helpers');
 
 async function enrichTransactions(txns) {
   if (!txns || txns.length === 0) return [];
@@ -8,8 +8,8 @@ async function enrichTransactions(txns) {
 
   let userMap = {};
   if (userIds.size > 0) {
-    const { data: users } = await supabase.from('profiles').select('id, name').in('id', [...userIds]);
-    if (users) users.forEach(u => { userMap[u.id] = u.name; });
+    const { data: users } = await supabase.from('users_table').select('id, first_name, last_name').in('id', [...userIds]);
+    if (users) users.forEach(u => { userMap[u.id] = getFullName(u); });
   }
 
   return txns.map(t => ({

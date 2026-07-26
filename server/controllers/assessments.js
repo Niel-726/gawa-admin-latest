@@ -1,5 +1,5 @@
 const supabase = require('../db/supabase');
-const { toCamelCase } = require('../utilities/helpers');
+const { toCamelCase, getFullName } = require('../utilities/helpers');
 
 async function enrichAssessments(assessments) {
   if (!assessments || assessments.length === 0) return [];
@@ -11,12 +11,12 @@ async function enrichAssessments(assessments) {
   });
 
   const [userRes, catRes] = await Promise.all([
-    userIds.size > 0 ? supabase.from('profiles').select('id, name').in('id', [...userIds]) : { data: [] },
+    userIds.size > 0 ? supabase.from('users_table').select('id, first_name, last_name').in('id', [...userIds]) : { data: [] },
     categoryIds.size > 0 ? supabase.from('categories').select('id, name').in('id', [...categoryIds]) : { data: [] },
   ]);
 
   const userMap = {};
-  (userRes.data || []).forEach(u => { userMap[u.id] = u.name; });
+  (userRes.data || []).forEach(u => { userMap[u.id] = getFullName(u); });
   const catMap = {};
   (catRes.data || []).forEach(c => { catMap[c.id] = c.name; });
 

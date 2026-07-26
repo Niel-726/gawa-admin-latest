@@ -1,6 +1,6 @@
 module.exports = {
   testEnvironment: 'node',
-  roots: ['<rootDir>/controllers', '<rootDir>/routes'],
+  roots: ['<rootDir>/server/controllers', '<rootDir>/server/routes'],
   testMatch: ['**/__tests__/**/*.test.js'],
   verbose: true,
   collectCoverageFrom: [

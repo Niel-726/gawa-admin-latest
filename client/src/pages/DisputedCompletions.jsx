@@ -42,9 +42,9 @@ export default function DisputedCompletions() {
     const q = search.toLowerCase();
     return jobs.filter(
       (j) =>
-        j.title?.toLowerCase().includes(q) ||
-        j.clientInfo?.name?.toLowerCase().includes(q) ||
-        j.talent?.talentInfo?.name?.toLowerCase().includes(q)
+        j.jobTitle?.toLowerCase().includes(q) ||
+        j.clientName?.toLowerCase().includes(q) ||
+        j.talentName?.toLowerCase().includes(q)
     );
   }, [search, jobs]);
 
@@ -55,24 +55,24 @@ export default function DisputedCompletions() {
       render: (row) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <ShieldAlert size={15} style={{ color: 'var(--color-error)', flexShrink: 0 }} />
-          <span className="cell-link">{row.title}</span>
+          <span className="cell-link">{row.jobTitle}</span>
         </div>
       ),
     },
     {
       key: 'clientName',
       label: 'Client',
-      render: (row) => row.clientInfo?.name || row.clientId?.slice(0, 8) || 'Unknown',
+      render: (row) => row.clientName || row.clientId?.slice(0, 8) || 'Unknown',
     },
     {
       key: 'talentName',
       label: 'Talent',
-      render: (row) => row.talent?.talentInfo?.name || 'N/A',
+      render: (row) => row.talentName || 'N/A',
     },
     {
       key: 'budget',
       label: 'Budget',
-      render: (row) => formatCurrency(row.budget),
+      render: (row) => formatCurrency(row.talent?.agreedPrice || 0),
     },
     {
       key: 'updatedAt',
@@ -108,7 +108,7 @@ export default function DisputedCompletions() {
     if (!actionModal || !adminNote.trim()) return;
     setProcessing(true);
     try {
-      const response = await resolveDispute(actionModal.job.id, {
+      const response = await resolveDispute(actionModal.job.jobPostId, {
         action: actionModal.action,
         adminNote: adminNote.trim(),
       });
@@ -116,8 +116,8 @@ export default function DisputedCompletions() {
       addNotification(
         'moderation_decision',
         `Dispute ${actionModal.action === 'approve' ? 'Approved' : 'Rejected'}`,
-        `${actionModal.job.title} — ${adminNote.trim()}`,
-        `/jobs/${actionModal.job.id}`
+        `${actionModal.job.jobTitle} — ${adminNote.trim()}`,
+        `/jobs/${actionModal.job.jobPostId}`
       );
 
       setActionModal(null);
@@ -132,12 +132,12 @@ export default function DisputedCompletions() {
   const buildTimeline = (job) => {
     const entries = [];
     if (job.createdAt) {
-      entries.push({ date: job.createdAt, title: 'Job Posted', description: `Job "${job.title}" was created`, completed: true });
+      entries.push({ date: job.createdAt, title: 'Job Posted', description: `Job "${job.jobTitle}" was created`, completed: true });
     }
     if (job.talent?.submittedAt) {
-      entries.push({ date: job.talent.submittedAt, title: 'Proposal Accepted', description: `${job.talent.talentInfo?.name} was hired`, completed: true });
+      entries.push({ date: job.talent.submittedAt, title: 'Proposal Accepted', description: `${job.talentName} was hired`, completed: true });
     }
-    if (job.talent?.completionStatus === 'completed' || job.talent?.proofFiles?.length > 0) {
+    if (job.talent?.completionStatus === 'completed') {
       entries.push({ date: job.talent.completedAt || job.updatedAt, title: 'Talent Marked Done', description: 'Talent marked job as complete', completed: true });
     }
     if (job.status === 'disputed') {
@@ -146,7 +146,7 @@ export default function DisputedCompletions() {
     return entries;
   };
 
-  const getProofFiles = (job) => job.talent?.proofFiles || [];
+  const getProofFiles = (job) => [];
 
   return (
     <div>
@@ -189,7 +189,7 @@ export default function DisputedCompletions() {
           selectedJob ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <ShieldAlert size={16} style={{ color: 'var(--color-error)' }} />
-              <span>{selectedJob.title}</span>
+              <span>{selectedJob.jobTitle}</span>
             </div>
           ) : ''
         }
@@ -240,15 +240,15 @@ export default function DisputedCompletions() {
                     </div>
                     <div className="detail-field">
                       <div className="detail-label">Budget</div>
-                      <div className="detail-value">{formatCurrency(selectedJob.budget)}</div>
+                      <div className="detail-value">{formatCurrency(selectedJob.talent?.agreedPrice || 0)}</div>
                     </div>
                     <div className="detail-field">
                       <div className="detail-label">Client</div>
-                      <div className="detail-value">{selectedJob.clientInfo?.name || 'Unknown'}</div>
+                      <div className="detail-value">{selectedJob.clientName || 'Unknown'}</div>
                     </div>
                     <div className="detail-field">
                       <div className="detail-label">Talent</div>
-                      <div className="detail-value">{selectedJob.talent?.talentInfo?.name || 'N/A'}</div>
+                      <div className="detail-value">{selectedJob.talentName || 'N/A'}</div>
                     </div>
                     <div className="detail-field">
                       <div className="detail-label">Location</div>
@@ -281,9 +281,9 @@ export default function DisputedCompletions() {
               <div className="card">
                 <div className="card-header">
                   <h3>Proof of Completion</h3>
-                  {selectedJob.talent?.talentInfo?.name && (
+                  {selectedJob.talentName && (
                     <span style={{ fontSize: 13, color: 'var(--color-text-muted)' }}>
-                      Submitted by {selectedJob.talent.talentInfo.name}
+                      Submitted by {selectedJob.talentName}
                     </span>
                   )}
                 </div>
@@ -291,8 +291,7 @@ export default function DisputedCompletions() {
                   {getProofFiles(selectedJob).length > 0 ? (
                     <div>
                       <EvidenceGallery items={getProofFiles(selectedJob)} />
-                      {selectedJob.talent?.proofOfCompletion &&
-                        !selectedJob.talent?.proofFiles?.some((f) => f.url) && (
+                      {selectedJob.talent?.proofOfCompletion && (
                           <div style={{ marginTop: '0.75rem', padding: '0.75rem', background: 'var(--color-surface)', borderRadius: 'var(--radius-md)', fontSize: 13, lineHeight: 1.6, wordBreak: 'break-all' }}>
                             <div className="detail-label" style={{ marginBottom: 4 }}>Raw submission data</div>
                             {selectedJob.talent.proofOfCompletion}
@@ -329,7 +328,7 @@ export default function DisputedCompletions() {
                   </div>
                   <div className="card-body">
                     <div className="detail-grid" style={{ gap: 'var(--space-2)' }}>
-                      <div className="detail-field"><div className="detail-label">Name</div><div className="detail-value">{selectedJob.clientInfo?.name || 'Unknown'}</div></div>
+                      <div className="detail-field"><div className="detail-label">Name</div><div className="detail-value">{selectedJob.clientName || 'Unknown'}</div></div>
                       <div className="detail-field"><div className="detail-label">Email</div><div className="detail-value">{selectedJob.clientInfo?.email || 'N/A'}</div></div>
                       <div className="detail-field"><div className="detail-label">Phone</div><div className="detail-value">{selectedJob.clientInfo?.phone || 'N/A'}</div></div>
                       <div className="detail-field"><div className="detail-label">Location</div><div className="detail-value">{selectedJob.clientInfo?.location || 'N/A'}</div></div>
@@ -348,7 +347,7 @@ export default function DisputedCompletions() {
                   <div className="card-body">
                     {selectedJob.talent ? (
                       <div className="detail-grid" style={{ gap: 'var(--space-2)' }}>
-                        <div className="detail-field"><div className="detail-label">Name</div><div className="detail-value">{selectedJob.talent.talentInfo?.name || 'Unknown'}</div></div>
+                        <div className="detail-field"><div className="detail-label">Name</div><div className="detail-value">{selectedJob.talentName || 'Unknown'}</div></div>
                         <div className="detail-field"><div className="detail-label">Email</div><div className="detail-value">{selectedJob.talent.talentInfo?.email || 'N/A'}</div></div>
                         <div className="detail-field"><div className="detail-label">Phone</div><div className="detail-value">{selectedJob.talent.talentInfo?.phone || 'N/A'}</div></div>
                         <div className="detail-field"><div className="detail-label">Bid Amount</div><div className="detail-value">{formatCurrency(selectedJob.talent.amount)}</div></div>
@@ -380,7 +379,7 @@ export default function DisputedCompletions() {
                 <div style={{ padding: '0.75rem', background: 'var(--color-success-subtle, #dcfce7)', borderRadius: 'var(--radius-md)', marginBottom: '1rem', border: '1px solid var(--color-success)', color: 'var(--color-success)', fontSize: 13, lineHeight: 1.5 }}>
                   <CheckCircle size={16} style={{ verticalAlign: 'middle', marginRight: 6 }} />
                   <strong>Approve this completion?</strong><br />
-                  Payment of {formatCurrency(actionModal.job.budget)} will be released to {actionModal.job.talent?.talentInfo?.name || 'the talent'} and the job will be marked as finished.
+                  Payment of {formatCurrency(actionModal.job.talent?.agreedPrice || 0)} will be released to {actionModal.job.talentName || 'the talent'} and the job will be marked as finished.
                 </div>
               ) : (
                 <div style={{ padding: '0.75rem', background: 'var(--color-error-subtle, #fee2e2)', borderRadius: 'var(--radius-md)', marginBottom: '1rem', border: '1px solid var(--color-error)', color: 'var(--color-error)', fontSize: 13, lineHeight: 1.5 }}>

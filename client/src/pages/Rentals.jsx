@@ -58,7 +58,7 @@ export default function Rentals() {
           <span style={{ fontSize: 14, color: 'var(--color-text-muted)' }}>{loading ? 'Loading...' : `${filtered.length} rentals`}</span>
         </div>
         <div className="card-body" style={{ padding: 0 }}>
-          <DataTable columns={columns} data={filtered} onRowClick={(row) => navigate(`/rentals/${row.id}`)} pageSize={10} emptyMessage={loading ? 'Loading...' : 'No rentals found.'} />
+          <DataTable columns={columns} data={filtered} onRowClick={(row) => { if (row.id) navigate(`/rentals/${row.id}`); }} pageSize={10} emptyMessage={loading ? 'Loading...' : 'No rentals found.'} />
         </div>
       </div>
     </div>

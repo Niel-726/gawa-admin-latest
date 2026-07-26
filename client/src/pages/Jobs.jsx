@@ -51,7 +51,7 @@ export default function Jobs() {
   const { data: jobs, loading: jobsLoading } = useApiData(
     () => {
       const params = { limit: 100 };
-      if (fil.type) params.type = fil.type;
+      if (fil.type) params.hiringOption = fil.type;
       return listJobs(params);
     },
     [fil.type],
@@ -103,8 +103,8 @@ export default function Jobs() {
 
   const filterDefs = useMemo(() => [
     { key: 'type', label: 'Type', placeholder: 'All Types', options: [
-      { value: 'task-based', label: 'Task-Based' },
-      { value: 'contractor-based', label: 'Contractor-Based' },
+      { value: 'task_based', label: 'Task-Based' },
+      { value: 'contractor_based', label: 'Contractor-Based' },
     ]},
     { key: 'status', label: 'Status', placeholder: 'All Statuses', options: [
       { value: 'active', label: 'Active' },
@@ -112,97 +112,52 @@ export default function Jobs() {
       { value: 'flagged', label: 'Flagged' },
       { value: 'cancelled', label: 'Cancelled' },
     ]},
-    { key: 'category', label: 'Category', placeholder: 'All Categories', options: activeCategories.map((c) => ({ value: c.name, label: c.name })) },
-  ], [activeCategories]);
+  ], []);
 
   const filtered = useMemo(() => {
     let data = [...jobs];
     if (search) {
       const q = search.toLowerCase();
-      data = data.filter((j) => j.title?.toLowerCase().includes(q) || j.clientName?.toLowerCase().includes(q));
+      data = data.filter((j) => j.jobTitle?.toLowerCase().includes(q) || j.clientName?.toLowerCase().includes(q));
     }
-    if (fil.type) data = data.filter((j) => j.type === fil.type);
-    if (fil.status) data = data.filter((j) => j.status === fil.status);
-    if (fil.category) data = data.filter((j) => j.category === fil.category);
+    if (fil.type) data = data.filter((j) => j.hiringOption === fil.type);
+    if (fil.status) data = data.filter((j) => j.jobStatus === fil.status);
     return data;
   }, [search, fil, jobs]);
 
   const columns = useMemo(() => {
-    if (fil.type === 'contractor-based') {
+    if (fil.type === 'contractor_based') {
       return [
         {
-          key: 'title',
+          key: 'jobTitle',
           label: 'Project',
           render: (row) => (
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <Briefcase size={15} style={{ color: 'var(--color-accent)', flexShrink: 0 }} />
-              <span className="cell-link">{row.title}</span>
+              <span className="cell-link" onClick={() => { if (row.jobPostId) navigate(`/jobs/${row.jobPostId}`); }}>{row.jobTitle}</span>
             </div>
           ),
         },
-        { key: 'displayId', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.displayId || row.id?.slice(0, 8)}</span> },
+        { key: 'id', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.jobPostId?.slice(0, 8)}</span> },
         { key: 'contractorName', label: 'Contractor', render: (row) => row.contractorName || <span className="text-muted">Unassigned</span> },
         { key: 'clientName', label: 'Client' },
-        { key: 'category', label: 'Category' },
         {
-          key: 'milestones',
-          label: 'Progress',
-          render: (row) => (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 100 }}>
-              <div style={{ fontSize: 12, color: 'var(--color-text-muted)' }}>
-                {row.milestones?.completed || 0} of {row.milestones?.total || 0} milestones
-                {row.hasDisputedMilestones && (
-                  <span style={{ color: 'var(--color-error)', marginLeft: 4 }}>
-                    (disputed)
-                  </span>
-                )}
-              </div>
-              {row.milestones?.total > 0 && (
-                <div style={{ width: 80, height: 4, background: 'var(--color-surface)', borderRadius: 2, overflow: 'hidden' }}>
-                  <div
-                    style={{
-                      width: `${row.milestoneProgress || 0}%`,
-                      height: '100%',
-                      background: row.hasDisputedMilestones
-                        ? 'var(--color-error)'
-                        : row.milestoneProgress === 100
-                          ? 'var(--color-success)'
-                          : 'var(--color-accent)',
-                      borderRadius: 2,
-                      transition: 'width 0.3s',
-                    }}
-                  />
-                </div>
-              )}
-            </div>
-          ),
-        },
-        {
-          key: 'status',
+          key: 'jobStatus',
           label: 'Status',
-          render: (row) => (
-            <StatusBadge
-              status={row.hasDisputedMilestones ? 'flagged' : row.status}
-              label={row.hasDisputedMilestones ? 'Disputed' : capitalizeWords(row.status)}
-            />
-          ),
+          render: (row) => <StatusBadge status={row.jobStatus} label={capitalizeWords(row.jobStatus)} />,
         },
-        { key: 'budget', label: 'Value', render: (row) => formatCurrency(row.budget) },
         { key: 'createdAt', label: 'Posted', render: (row) => formatDate(row.createdAt) },
       ];
     }
 
     return [
-      { key: 'title', label: 'Job', render: (row) => <span className="cell-link">{row.title}</span> },
-      { key: 'displayId', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.displayId || row.id?.slice(0, 8)}</span> },
-      { key: 'type', label: 'Type', render: (row) => <StatusBadge status={row.type} /> },
+      { key: 'jobTitle', label: 'Job', render: (row) => <span className="cell-link" onClick={() => { if (row.jobPostId) navigate(`/jobs/${row.jobPostId}`); }}>{row.jobTitle}</span> },
+      { key: 'id', label: 'ID', render: (row) => <span className="text-xs text-muted font-mono">{row.jobPostId?.slice(0, 8)}</span> },
+      { key: 'hiringOption', label: 'Type', render: (row) => <StatusBadge status={row.hiringOption} /> },
       { key: 'clientName', label: 'Client' },
-      { key: 'category', label: 'Category' },
-      { key: 'budget', label: 'Budget', render: (row) => formatCurrency(row.budget) },
-      { key: 'status', label: 'Status', render: (row) => <StatusBadge status={row.status} /> },
-      { key: 'proposalCount', label: 'Proposals' },
+      { key: 'jobStatus', label: 'Status', render: (row) => <StatusBadge status={row.jobStatus} /> },
+      { key: 'matchCount', label: 'Matches' },
       { key: 'createdAt', label: 'Posted', render: (row) => formatDate(row.createdAt) },
-      { key: 'flags', label: 'Flags', render: (row) => row.flags > 0 ? <StatusBadge status="flagged" label={row.flags} /> : '-' },
     ];
   }, [fil.type]);
 
@@ -321,7 +276,7 @@ export default function Jobs() {
               )}
             </div>
             <div className="card-body p-0">
-              <DataTable columns={columns} data={filtered} onRowClick={(row) => navigate(`/jobs/${row.id}`)} pageSize={10} emptyMessage={jobsLoading ? 'Loading...' : 'No jobs found.'} />
+              <DataTable columns={columns} data={filtered} onRowClick={(row) => { if (row.jobPostId) navigate(`/jobs/${row.jobPostId}`); }} pageSize={10} emptyMessage={jobsLoading ? 'Loading...' : 'No jobs found.'} />
             </div>
           </div>
 

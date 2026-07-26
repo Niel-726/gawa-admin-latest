@@ -118,16 +118,6 @@ export default function Settings() {
         name: inviteForm.name,
         email: inviteForm.email,
         role: inviteForm.role,
-        status: 'verified',
-        verified: true,
-        phone: '',
-        location: '',
-        skills: [],
-        rating: 0,
-        totalJobs: 0,
-        galawPoints: 0,
-        flags: 0,
-        notes: [],
       });
       setInviteMsg(`Invitation sent to ${inviteForm.email}`);
       setInviteForm({ name: '', email: '', role: 'admin' });

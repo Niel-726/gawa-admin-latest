@@ -1,5 +1,5 @@
 const supabase = require('../db/supabase');
-const { toCamelCase } = require('../utilities/helpers');
+const { toCamelCase, getFullName } = require('../utilities/helpers');
 
 async function enrichRentals(rentals) {
   if (!rentals || rentals.length === 0) return [];
@@ -12,20 +12,21 @@ async function enrichRentals(rentals) {
   });
 
   const [userRes, listingRes] = await Promise.all([
-    userIds.size > 0 ? supabase.from('profiles').select('id, name').in('id', [...userIds]) : { data: [] },
-    listingIds.size > 0 ? supabase.from('listings').select('id, title').in('id', [...listingIds]) : { data: [] },
+    userIds.size > 0 ? supabase.from('users_table').select('id, first_name, last_name').in('id', [...userIds]) : { data: [] },
+    listingIds.size > 0 ? supabase.from('equipment_listings').select('listing_id, equipment_name').in('listing_id', [...listingIds]) : { data: [] },
   ]);
 
   const userMap = {};
-  (userRes.data || []).forEach(u => { userMap[u.id] = u.name; });
+  (userRes.data || []).forEach(u => { userMap[u.id] = getFullName(u); });
   const listingMap = {};
-  (listingRes.data || []).forEach(l => { listingMap[l.id] = l.title; });
+  (listingRes.data || []).forEach(l => { listingMap[l.listing_id] = l.equipment_name; });
 
   return rentals.map(r => ({
     ...toCamelCase(r),
     renterName: userMap[r.renter_id] || r.renter_id,
     ownerName: userMap[r.owner_id] || r.owner_id,
     listingTitle: listingMap[r.listing_id] || r.listing_id,
+    equipmentName: listingMap[r.listing_id] || null,
   }));
 }
 
